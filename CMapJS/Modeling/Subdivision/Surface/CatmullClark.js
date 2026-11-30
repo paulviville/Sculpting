@@ -76,8 +76,6 @@ export default function catmullClark(cmap){
 
 	delta.delete();
 	incident_f.delete();
-
-	console.log(pos)
 }
 
 // export function catmullClark_inter(cmap){

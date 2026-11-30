@@ -34,7 +34,6 @@ export function face_normal(map, fd, position){
 };
 
 export function computeFace_normals(map, position, face_normals){
-	console.log(map, position, face_normals)
 	const normals = face_normals ? 
 		face_normals : map.addAttribute(map.face, "face_normals");
 	

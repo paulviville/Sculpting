@@ -26,7 +26,6 @@ export function inSphereTriangle(P, U, V, W)
 export function inSphereFace(P, points)
 {
 	const bary = sphereBarycenter(points);
-	console.log(P, points)
 	let inside = false;
 	for(let i = 0; i < points.length && !inside; ++i) {
 		inside = inSphereTriangle(P, points[i], points[(i + 1) % points.length], bary);
