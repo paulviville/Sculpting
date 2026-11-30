@@ -59,9 +59,11 @@ export default class TransformTool {
             const dq = this.#positions0[id].clone();
             const trans = this.#transforms[id]?.clone();
             if(trans) {
-                dq.multiply(trans);
+                // new world pose = L · P (local transform on the left)
+                dq.multiplyDualQuaternions(trans, dq);
             }
-            matrix.setPosition(dq.transform(tempVector.set(0, 0, 0).clone()));
+            const t = dq.getTranslation();
+            matrix.setPosition(t.x, t.y, t.z);
             this.#renderer.setMatrixAt(id, matrix);
         });
         this.#renderer.instanceMatrix.needsUpdate = true;
@@ -70,14 +72,15 @@ export default class TransformTool {
     #updateMatrix ( id ) {
         const scale = new THREE.Vector3(this.#size, this.#size, this.#size);
         const matrix = new THREE.Matrix4();
-        const tempVector = new THREE.Vector3();
         const dq = this.#positions0[id].clone();
         const trans = this.#transforms[id]?.clone();
         if(trans) {
-            dq.multiply(trans);
+            // new world pose = L · P (local transform on the left)
+            dq.multiplyDualQuaternions(trans, dq);
         }
         matrix.scale(scale);
-        matrix.setPosition(dq.transform(tempVector.set(0, 0, 0).clone()));
+        const t = dq.getTranslation();
+        matrix.setPosition(t.x, t.y, t.z);
         this.#renderer.setMatrixAt(id, matrix);
         this.#renderer.instanceMatrix.needsUpdate = true;
     }
@@ -86,13 +89,16 @@ export default class TransformTool {
         this.#targetVertex = id;
         const dq = this.#positions0[this.#targetVertex].clone();
         this.#transforms[this.#targetVertex] ??= new DualQuaternion();
-        const trans = this.#transforms[this.#targetVertex] 
-        dq.multiply(trans);
+        const trans = this.#transforms[this.#targetVertex];
+        if (trans) {
+            // new world pose = L · P (local transform on the left)
+            dq.multiplyDualQuaternions(trans, dq);
+        }
 
-        const translation = dq.getTranslation();
-        const rotation = dq.getRotation();
-        this.#dummy.position.copy(dq.transform(new THREE.Vector3()));
-        this.#dummy.rotation.setFromQuaternion(rotation);
+        const t = dq.getTranslation();
+        const r = dq.getRotation();
+        this.#dummy.position.set(t.x, t.y, t.z);
+        this.#dummy.quaternion.set(r.x, r.y, r.z, r.w);
     }
 
     addTo ( scene ) {
@@ -113,33 +119,14 @@ export default class TransformTool {
         const dq0 = this.#positions0[id].clone();
         const translation = this.#dummy.position.clone();
         const rotation = new THREE.Quaternion().setFromEuler(this.#dummy.rotation);
-        const dq1 = DualQuaternion.setFromTranslationRotation(rotation, translation);
+        const dq1 = DualQuaternion.setFromRotationTranslation(rotation, translation);
 
+        // Local transform taking the vertex pose P to the gizmo pose P':
+        //   L = P' · P⁻¹    (so that L · P = P'; see DualQuaternion.js header)
         dq0.invert();
         const dqt = new DualQuaternion();
-        dqt.multiplyDualQuaternions(dq0, dq1);
+        dqt.multiplyDualQuaternions(dq1, dq0);
         this.#transforms[id].copy(dqt);
-
-
-        // const translation0 = this.#positions0[id].transform(new THREE.Vector3())
-
-
-        // const rotation0 = this.#positions0[id].getRotation().invert()
-        // const rotation = new THREE.Quaternion().setFromEuler(this.#dummy.rotation)
-        // rotation.multiply(rotation0)
-        // console.log(rotation0, rotation)
-
-        // const transform = new DualQuaternion();
-        // const DQr = DualQuaternion.setFromRotation(rotation);
-        // const DQt = DualQuaternion.setFromTranslation(translation);
-        // transform.multiply(DQr)
-        // transform.premultiply(DQt)
-
-        // const transform = DualQuaternion.setFromRotationTranslation(rotation, translation)
-        // const transform = DualQuaternion.setFromTranslationRotation(rotation, translation)
-        // this.#transforms[id].copy(transform);
-        // this.#transforms[this.#targetVertex].copy(this.#dummy.position);
-        // this.#transforms[this.#targetVertex].sub(this.#positions0[this.#targetVertex]);
     }
 
     #onChange() {

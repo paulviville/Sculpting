@@ -227,17 +227,18 @@ export default class MeshHandler {
     }
 
     /**
-     * Applies a transformation to the given vertex
-     * @param {Vector3} vpos - vertex position
-     * @param {Vector3} transform - vertex transformation
+     * Applies a local transform to a vertex position.
+     * The vertex position is encoded as a DualQuaternion pose P; the stored
+     * transform L was computed as L = P'·P⁻¹, so the new world pose is L·P
+     * (apply P first, then L — see DualQuaternion.js header for the convention).
+     * @param {DualQuaternion} vpos - vertex position pose (modified in place)
+     * @param {DualQuaternion} transform - vertex local transform
      */
     #applyTransform ( vpos, transform ) {
-        if(transform == undefined) 
+        if ( transform == undefined )
             return;
 
-        // vpos.add(transform);
-
-        vpos.multiply(transform);
+        vpos.multiplyDualQuaternions(transform, vpos);
     }
 
      /**
@@ -301,17 +302,15 @@ export default class MeshHandler {
 
     #setPositions ( ) {
         const finalGeneration = this.#generations[this.#generations.length - 1]
-        finalGeneration.vertices.forEach(vid => {
-            this.#position[vid] ??= new Vector3();
-            this.#position[vid].set(0,0,0);
-            this.#position[vid].copy(finalGeneration.position[vid].transform(this.#position[vid].set(0,0,0)));
-        });
 
-        finalGeneration.parentVertices.forEach(vid => {
+        const writePosition = vid => {
             this.#position[vid] ??= new Vector3();
-            this.#position[vid].set(0,0,0);
-            this.#position[vid].copy(finalGeneration.position[vid].transform(this.#position[vid].set(0,0,0)));
-        });
+            const t = finalGeneration.position[vid].getTranslation();
+            this.#position[vid].set(t.x, t.y, t.z);
+        };
+
+        finalGeneration.vertices.forEach(writePosition);
+        finalGeneration.parentVertices.forEach(writePosition);
     }
 
     getInitialPositions ( generationId = 0 ) {

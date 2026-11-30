@@ -5,6 +5,9 @@
   "description": "Sculpting — CMap-based mesh subdivision with dual-quaternion vertex sculpting",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }
