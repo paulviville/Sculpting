@@ -58,8 +58,16 @@ export default function AttributesContainer(){
 	};
 
 	/// frees given index
+	/// also clears every attribute slot at that index so a reused id never
+	/// surfaces a stale value from a previous owner
 	this.deleteElement = function(index){
 		refs[index] = null;
+		Object.values(attributes).forEach(
+			attribute => {
+				if(index < attribute.length)
+					attribute[index] = null;
+			}
+		);
 		freeIndices.add(index);
 	};
 

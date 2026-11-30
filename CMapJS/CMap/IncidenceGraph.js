@@ -352,15 +352,12 @@ function IncidenceGraph(){
 		for(let i = 0; i < sortedEdges.length; ++i) {
 			if(sortedVertices[i] == v0 || sortedVertices[i] == v1) {
 				inside = !inside;
-				console.log(inside)
 			}
 			inside ? second.push(sortedEdges[i]) : first.push(sortedEdges[i]);
 		}
 		let e = this.addEdge(v0, v1);
 		first.push(e);
 		second.push(e);
-
-		console.log(first, second);
 
 		let str1 = "";
 		this.foreach(this.edge, e => {

@@ -231,7 +231,6 @@ function CMap2(){
 				let vid1 = this.cell(vertex, e1);
 				this.foreachDartPhi21(e1, d => {
 					this.setEmbedding(vertex, d, vid0);
-					console.log(d, vid0);
 				});
 				// this.deleteCell(vertex, vid1); // should remove this and test
 			}
@@ -436,7 +435,7 @@ function CMap2(){
 			this.sewPhi2(this.phi1[d1], this.phi_1[fd]);
 			d1 = fd;
 		}
-		this.sewPhi2(this.phi_1[d0], this.phi1[d]);
+		this.sewPhi2(this.phi_1[d0], this.phi1[d1]);
 		let d_base = this.closeHole(d0, false, false);
 
 		if(setEmbeddings){

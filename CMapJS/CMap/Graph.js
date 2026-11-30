@@ -111,7 +111,7 @@ function Graph()
 
 		if(setEmbeddings){
 			if(this.isEmbedded(this.edge)){
-				let eid = this.cell(this.edge, d0);
+				let eid = this.cell(this.edge, vd0);
 				this.deleteCell(this.edge, eid);
 			}
 		}

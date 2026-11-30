@@ -156,7 +156,7 @@ function CMap1()
 	/// Splits a vertex in two and inserts an edge
 	/// Returns a dart of the new edge
 	this.splitVertex = function(vd, setEmbeddings = true) {
-		let d0 = this.phi_1(vd);
+		let d0 = this.phi_1[vd];
 		let d1 = this.newDart();
 
 		this.sewPhi1(d0, d1);

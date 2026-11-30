@@ -445,10 +445,6 @@ function CMap3(){
 		}
 	};
 
-	this.collapseEdge;
-	this.mergeFaces;
-	this.mergeVolumes;
-
 }
 
 export default CMap3;

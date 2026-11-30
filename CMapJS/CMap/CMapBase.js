@@ -9,9 +9,6 @@ function CMapBase(){
 	const topology = {};
 	/// Dart cell embeddings
 	const embeddings = [];
-	/// stored markers
-	this.storedMarkers = [];
-	this.storedMarkers = [];
 
 	/// All cell types dart traversor functions
 	this.funcsForeachDartOf = [];
@@ -23,7 +20,6 @@ function CMapBase(){
 		const emb = attributeContainers.length;
 		attributeContainers[emb] = new AttributesContainer();
 		this.funcsForeachIncident[emb] = [];
-		this.storedMarkers[emb] = [];
 		return emb;
 	};
 	
@@ -60,11 +56,13 @@ function CMapBase(){
 		return i;
 	};
 
-	/// Deletes given cell
-	this.deleteCell = function(emb, e){	
-		attributeContainers[emb].deleteElement(e);
+	/// Deletes given cell.
+	/// Un-embeds every dart that still points at the cell (the embedding arrays
+	/// are indexed by *darts*, not cell ids) before freeing the cell id.
+	this.deleteCell = function(emb, e){
 		if(embeddings[emb])
-			embeddings[emb][e] = null;	
+			this.foreachDartOf(emb, e, d => { embeddings[emb][d] = null; });
+		attributeContainers[emb].deleteElement(e);
 	};
 
 	/// Adds new embedding for darts
@@ -116,8 +114,10 @@ function CMapBase(){
 				attributeContainers[emb].unref(embeddings[emb][d]);
 				embeddings[emb][d] = null;
 			}
-		topology.d[d] = -1;
 		attributeContainers[this.dart].deleteElement(d);
+		// the liveness marker (topology.d) is itself a dart-container attribute,
+		// so re-assert the deleted flag after deleteElement clears the slot
+		topology.d[d] = -1;
 	};
 
 	/// Traverses all darts in the map
@@ -200,17 +200,19 @@ function CMapBase(){
 	/// cd : target cell
 	/// useEmbedding switches to cell marker instead of darts
 	this.foreachAdjacent = function (thruEmb, currEmb, cd, func, useEmbeddings = false) {
-		const marker = this.newMarker(useEmbeddings ? currEmb : undefined);
-		useEmbeddings ? marker.mark(cd) : marker.markCell(currEmb, cd);
+		const marker = this.newMarker(currEmb);
+		marker.markCell(currEmb, cd);
 
 		this.foreachIncident(thruEmb, currEmb, cd, thruc => {
 			this.foreachIncident(currEmb, thruEmb, thruc, adjc => {
-				if(!marker.marked(adjc)) {
+				if(!marker.markedCell(currEmb, adjc)) {
 					func(adjc);
-					useEmbeddings ? marker.mark(cd) : marker.markCell(currEmb, cd);
+					marker.markCell(currEmb, adjc);
 				}
 			});
 		});
+
+		marker.remove();
 	}
 
 	/// Stores all cells of given type in an array
@@ -246,14 +248,9 @@ function CMapBase(){
 
 	this.d = this.addTopologyRelation("d");
 
-	/// Returns a dart marker or a cell marker of given embedding 
-	this.newMarker = function(usedEmb) {
-		if(this.storedMarkers[usedEmb? usedEmb : this.dart].length)
-			return this.storedMarkers[usedEmb? usedEmb : this.dart].pop();
-
-		return new Marker(this, usedEmb);
-	};
-
+	/// Returns a dart marker or a cell marker of given embedding.
+	/// Always allocates a fresh marker (plain array, cheap and local);
+	/// call marker.remove() to clear its marked entries.
 	this.newMarker = function(usedEmb) {
 		return new Marker(this, usedEmb);
 	};
@@ -292,8 +289,8 @@ let DartMarkerProto = {
 	cmap: undefined,
 
 	mark: function(d) {	this[d] = true;	},
-	unmark: function(d) { this[d] = true; },
-	marked: function(d) { return this[d]},
+	unmark: function(d) { this[d] = false; },
+	marked: function(d) { return this[d] === true; },
 	markCell: function(emb, cd) {this.cmap.foreachDartOf(emb, cd, d => this.mark(d))},
 	unmarkCell: function(emb, cd) {this.cmap.foreachDartOf(emb, cd, d => this.unmark(d))},
 	markedCell: function(emb, cd) {
@@ -316,9 +313,10 @@ let CellMarkerProto = {
 /// Change for set -> mark == add, unmark == delete, marked == has
 
 let MarkerRemover = {
+	/// Clears every marked entry. Markers are plain arrays with no pool,
+	/// so removing just empties the set (safe to call multiple times).
 	remove: function(){
 		this.fill(null);
-		this.cmap.storedMarkers[this.emb || this.cmap.dart].push(this);
 	}
 };
 
