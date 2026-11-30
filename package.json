@@ -1,0 +1,10 @@
+{
+  "name": "sculpting",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sculpting — CMap-based mesh subdivision with dual-quaternion vertex sculpting",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
