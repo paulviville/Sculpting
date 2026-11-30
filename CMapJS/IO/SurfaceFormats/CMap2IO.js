@@ -1,12 +1,10 @@
 import {CMap2} from '../../CMap/CMap.js';
 import {Vector3} from 'three';
 import {loadOff, exportOff} from './Off.js';
+import {loadObj, exportObj} from './Obj.js';
 
 export function loadCMap2(format, fileStr){
-	let geometry = geometryFromStr(format, fileStr);
-	let map = mapFromGeometry(geometry);
-	console.log("loaded file: " + format + " (v:" + geometry.v.length + ", f:" + geometry.f.length + ")");
-	return map;
+	return mapFromGeometry(geometryFromStr(format, fileStr));
 }
 
 export function geometryFromStr(format, fileStr){
@@ -14,6 +12,9 @@ export function geometryFromStr(format, fileStr){
 	switch(format){
 		case 'off':
 			geometry = loadOff(fileStr);
+			break;
+		case 'obj':
+			geometry = loadObj(fileStr);
 			break;
 		default:
 			break;
@@ -76,9 +77,7 @@ export function mapFromGeometry(geometry){
 
 export function exportCmap2(map, format){
 	let geometry = geometryFromMap(map);
-	console.log(geometry);
-	let str = strFromGeometry(format, geometry);
-	return str;
+	return strFromGeometry(format, geometry);
 }
 
 function strFromGeometry(format, geometry){
@@ -86,6 +85,9 @@ function strFromGeometry(format, geometry){
 	switch(format){
 		case 'off':
 			fileStr = exportOff(geometry);
+			break;
+		case 'obj':
+			fileStr = exportObj(geometry);
 			break;
 		default:
 			break;

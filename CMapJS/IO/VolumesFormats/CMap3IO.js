@@ -3,10 +3,7 @@ import {Vector3} from 'three';
 import {loadMesh, exportMesh} from './Mesh.js';
 
 export function loadCmap3(format, fileStr){
-	let geometry = geometryFromStr(format, fileStr);
-	let map = mapFromGeometry(geometry);
-	console.log("loaded file: " + format + " (v:" + geometry.v.length + ", w:" + geometry.hex.length + ")");
-	return map;
+	return mapFromGeometry(geometryFromStr(format, fileStr));
 }
 
 export function geometryFromStr(format, fileStr){

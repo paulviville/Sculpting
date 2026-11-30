@@ -3,10 +3,7 @@ import {Vector3} from 'three';
 import {loadCg, saveCg} from './Cg.js';
 
 export function loadGraph(format, fileStr){
-	let geometry = geometryFromStr(format, fileStr);
-	let graph = graphFromGeometry(geometry);
-	console.log("loaded file: " + format + " (v:" + geometry.v.length + ", e:" + geometry.e.length + ")");
-	return graph;
+	return graphFromGeometry(geometryFromStr(format, fileStr));
 }
 
 function geometryFromStr(format, fileStr){
@@ -44,9 +41,7 @@ function graphFromGeometry(geometry){
 
 export function exportGraph(graph, format){
 	let geometry = geometryFromGraph(graph);
-	console.log(geometry);
-	let str = strFromGeometry(format, geometry);
-	return str;
+	return strFromGeometry(format, geometry);
 }
 
 function strFromGeometry(format, geometry){

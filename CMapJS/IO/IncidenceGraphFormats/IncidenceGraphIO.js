@@ -3,10 +3,7 @@ import {Vector3} from 'three';
 import {importIG, exportIG} from './Ig.js';
 
 export function importIncidenceGraph(format, fileStr){
-	let geometry = geometryFromStr(format, fileStr);
-	console.log(geometry);
-	let iGraph = incidenceGraphFromGeometry(geometry);
-	return iGraph;
+	return incidenceGraphFromGeometry(geometryFromStr(format, fileStr));
 }
 
 function geometryFromStr(format, fileStr){
@@ -51,9 +48,7 @@ function incidenceGraphFromGeometry(geometry){
 
 export function exportIncidenceGraph(iGraph, format){
 	let geometry = geometryFromIncidenceGraph(iGraph);
-	console.log(geometry); 
-	let str = strFromGeometry(format, geometry);
-	return str;
+	return strFromGeometry(format, geometry);
 }
 
 function strFromGeometry(format, geometry){
@@ -73,7 +68,6 @@ function geometryFromIncidenceGraph(iGraph){
 	const vertex = iGraph.vertex;
 	const edge = iGraph.edge;
 	const face = iGraph.face;
-	console.log(iGraph)
 	const position = iGraph.getAttribute(vertex, "position");
 	const vids = iGraph.addAttribute(vertex, "id");
 	const eids = iGraph.addAttribute(edge, "id");

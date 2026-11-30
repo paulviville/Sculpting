@@ -139,6 +139,35 @@ test('CMap2.addPyramid / addPrism build valid maps', () => {
 	assertCMap2Invariants(prism, 'addPrism');
 });
 
+/// --- OBJ round-trip ------------------------------------------------------
+
+const tetrahedron_obj = `
+# tetrahedron
+v 0.5 -0.306 -0.288
+v 0 -0.306 0.577
+v -0.5 -0.306 -0.288
+v 0 0.612 0
+f 1 2 3
+f 1 4 2
+f 1 3 4
+f 4 3 2
+`;
+
+test('OBJ -> CMap2 -> OBJ round-trip preserves vertex and face counts', () => {
+	const map = loadCMap2('obj', tetrahedron_obj);
+	assert.equal(map.nbCells(map.vertex), 4, '4 vertices from OBJ');
+	assert.equal(map.nbCells(map.face), 4, '4 faces from OBJ');
+	assertCMap2Invariants(map, 'OBJ');
+
+	const out = exportCmap2(map, 'obj');
+	assert.ok(/^#?\s*\n?v |^v |# OBJ/.test(out) && out.includes('f '), 'export produces OBJ');
+
+	const reloaded = loadCMap2('obj', out);
+	assert.equal(reloaded.nbCells(reloaded.vertex), 4, 'vertex count survives the OBJ round-trip');
+	assert.equal(reloaded.nbCells(reloaded.face), 4, 'face count survives the OBJ round-trip');
+	assertCMap2Invariants(reloaded, 'OBJ round-trip');
+});
+
 /// --- OFF round-trip ------------------------------------------------------
 
 test('OFF -> CMap2 -> OFF round-trip preserves vertex and face counts', () => {
