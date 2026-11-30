@@ -25,7 +25,9 @@ function CMap1()
 		this.phi_1[e0] = d1;
 	};
 
-	/// Removes dart from cycle
+	/// Isolates the successor dart phi1[d0] into a 1-cycle, splicing it out of
+	/// the face cycle so that d0 links directly to phi1[phi1[d0]]. d0 itself
+	/// stays in the cycle; the removed dart is phi1[d0].
 	this.unsewPhi1 = function(d0) {
 		let d1 = this.phi1[d0];
 		let d2 = this.phi1[d1];
@@ -142,8 +144,9 @@ function CMap1()
 		return d1;
 	};
 
-	/// Removes an edge and merges its incident vertices
-	/// Returns a dart to the merged vertex
+	/// Removes the edge dart ed from its face (phi1) cycle.
+	/// (The CMap2/3 overrides add the vertex-merging semantics on top of this.)
+	/// Returns the successor dart phi1[ed].
 	this.collapseEdge = function(ed, setEmbeddings = true) {
 		let d0 = this.phi_1[ed];
 		this.unsewPhi1(d0);
