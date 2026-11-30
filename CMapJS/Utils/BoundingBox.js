@@ -1,4 +1,4 @@
-import { Vector3 } from '../Libs/three.module.js';
+import { Vector3 } from 'three';
 
 export function BoundingBox(position){
 	let min = position[0].clone();

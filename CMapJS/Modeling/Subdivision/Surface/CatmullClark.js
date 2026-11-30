@@ -1,5 +1,5 @@
 import {cutAllEdges, quadrangulateAllFaces, quadrangulateFace} from '../../../Utils/Subdivision.js';
-import {TetrahedronGeometry, Vector3} from '../../../Libs/three.module.js';
+import {TetrahedronGeometry, Vector3} from 'three';
 
 export default function catmullClark(cmap){
 	const vertex = cmap.vertex;

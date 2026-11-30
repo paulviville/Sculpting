@@ -1,5 +1,5 @@
 import {triangulateAllFaces} from '../../../Utils/Subdivision.js';
-import {Vector3} from '../../../Libs/three.module.js';
+import {Vector3} from 'three';
 
 export default function sqrt2(cmap){
 	const vertex = cmap.vertex;

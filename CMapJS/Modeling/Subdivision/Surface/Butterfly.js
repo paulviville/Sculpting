@@ -1,5 +1,5 @@
 import {cutAllEdges} from '../../../Utils/Subdivision.js';
-import {Vector3} from '../../../Libs/three.module.js';
+import {Vector3} from 'three';
 
 export default function butterfly(cmap){
 	const vertex = cmap.vertex;

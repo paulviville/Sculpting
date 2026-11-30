@@ -1,5 +1,5 @@
 import CMap2 from './CMapJS/CMap/CMap2.js';
-import { Vector3, Quaternion } from './CMapJS/Libs/three.module.js';
+import { Vector3, Quaternion } from 'three';
 import { DualQuaternion } from './DualQuaternion.js';
 import TransformTool from './TransformTool.js';
 

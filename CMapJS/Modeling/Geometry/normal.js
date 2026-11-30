@@ -1,4 +1,4 @@
-import {Vector3} from '../../Libs/three.module.js';
+import {Vector3} from 'three';
 
 export function vertex_normal(map, vd, position){
 	let vertex_normal = new Vector3;

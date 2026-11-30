@@ -1,6 +1,20 @@
 # Sculpting — Code Review & Improvement Plans
 
 Date: 2026-11-30
+
+**Execution status (same day):**
+- ✅ **Bootstrap** — git repo, `.gitignore`, `package.json`, portable Node v24, `three@0.187.0` + `lil-gui` installed, `node --test` runner (`tests/`).
+- ✅ **Plan B (DualQuaternion)** — full rewrite (`DualQuaternion.js`, three-independent, pinned world-frame convention), 26 passing tests incl. `Matrix4` cross-checks and an app-flow test; `MeshHandler`/`TransformTool` call sites fixed (`L = P'·P⁻¹`, `newPose = L·P`, `getTranslation()`). Commit `d4745a1`.
+- ✅ **Plan C (three.js)** — vendored r124 `CMapJS/Libs/` removed; all imports now bare `three` + `three/addons/*` + `lil-gui` via an import map in `index.html`; `Renderer.js` rewritten on BufferGeometry (duplicated-vertex flat shading, `update_pos` refills position + recomputes normals, guarded `delete()`); TransformControls no longer scene-added (r169+), `setMode`/`setSpace` added, listeners registered once, `refresh()` after subdivision; physical-light intensities, `setPixelRatio`, `SRGBColorSpace`, `setAnimationLoop`; `tooldID`→`toolGen`, real OFF download, stale-tool cleanup; dead files deleted (`displayOnly.js`, `RendererSpherical.js`). 29/29 tests pass. **C0 visual baseline still needs a browser** (see C5).
+- ⏳ **Plan A (CMapJS)** — in progress.
+
+**Gotchas discovered while executing (r187):**
+- `Matrix4.compose()` reads `quaternion._x/_y/_z/_w` (Quaternion backing fields) — plain `{x,y,z,w}` objects fed to `makeRotationFromQuaternion`/`compose` **silently produce NaN**. Always pass real `THREE.Quaternion`s.
+- `Matrix4.makeRotationTranslation` and `applyToVector3` are gone — use `makeRotationFromQuaternion(q).setPosition(x,y,z)` and `vector.applyMatrix4(m)`.
+- `Quaternion.setFromAxisAngle` does **not** normalize the axis (older three did) — normalize first.
+
+---
+
 Scope: `CMapJS/` (combinatorial maps library), `DualQuaternion.js`, and the three.js
 rendering stack (`main.js`, `MeshViewer.js`, `MeshHandler.js`, `TransformTool.js`,
 `CMapJS/Rendering/`, `CMapJS/Libs/`).

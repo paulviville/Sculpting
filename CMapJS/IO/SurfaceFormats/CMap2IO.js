@@ -1,5 +1,5 @@
 import {CMap2} from '../../CMap/CMap.js';
-import {Vector3} from '../../Libs/three.module.js';
+import {Vector3} from 'three';
 import {loadOff, exportOff} from './Off.js';
 
 export function loadCMap2(format, fileStr){

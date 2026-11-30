@@ -1,4 +1,4 @@
-import * as THREE from './CMapJS/Libs/three.module.js';
+import * as THREE from 'three';
 import Renderer from './CMapJS/Rendering/Renderer.js';
 
 export default function MeshViewer (mesh, params = {}) {
@@ -13,7 +13,6 @@ export default function MeshViewer (mesh, params = {}) {
 	let parentObject;
 	let verticesMesh, edgesMesh, facesMesh;
 	this.initialize = function (params = {}) {
-		console.log(params)
 		if(params.vertices) {
 			renderer.vertices.create({size: vertexSize, color: vertexColor}); 
 			verticesMesh = renderer.vertices.mesh;
@@ -25,7 +24,6 @@ export default function MeshViewer (mesh, params = {}) {
 		if(params.faces) {
 			renderer.faces.create({color: faceColor, side: THREE.DoubleSide}); 
 			facesMesh = renderer.faces.mesh;
-			console.log(facesMesh)
 		}
 	};
 
@@ -95,9 +93,6 @@ export default function MeshViewer (mesh, params = {}) {
 
 	this.updateFacesPos = function() {
 		renderer.faces.update_pos();
-		renderer.faces.mesh.geometry.computeFaceNormals();
-		renderer.faces.mesh.geometry.normalsNeedUpdate = true;
-		// console.log(renderer.faces)
 	}
 
 	this.updateMeshes = function () {

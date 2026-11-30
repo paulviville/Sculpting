@@ -1,14 +1,14 @@
-import * as THREE from './CMapJS/Libs/three.module.js';
+import * as THREE from 'three';
 import * as Meshes from './meshes.js';
 
 import { loadCMap2 } from './CMapJS/IO/SurfaceFormats/CMap2IO.js';
 import { exportCmap2 } from './CMapJS/IO/SurfaceFormats/CMap2IO.js';
 
-import { OrbitControls } from './CMapJS/Libs/OrbitsControls.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import MeshViewer from './MeshViewer.js';
 import MeshHandler from './MeshHandler.js';
 
-import { GUI } from './CMapJS/Libs/dat.gui.module.js';
+import { GUI } from 'lil-gui';
 
 import catmullClark from './CMapJS/Modeling/Subdivision/Surface/CatmullClark.js';
 import loop from './CMapJS/Modeling/Subdivision/Surface/Loop.js';
@@ -24,8 +24,10 @@ scene.background = new THREE.Color(0xAAAAAA);
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000.0);
 camera.position.set(0, 0, 2);
 
-const renderer = new THREE.WebGLRenderer();
+const renderer = new THREE.WebGLRenderer( { antialias: true } );
+renderer.setPixelRatio( window.devicePixelRatio );
 renderer.setSize( window.innerWidth, window.innerHeight );
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild( renderer.domElement );
 
 let controls = new OrbitControls(camera, renderer.domElement)
@@ -39,9 +41,11 @@ window.addEventListener('resize', function() {
     camera.updateProjectionMatrix();
 });
 
-let ambientLight = new THREE.AmbientLight(0xFFFFFF, 0.5);
+/// Physical light units (r155+): a point light ~13 units away needs a
+/// candela-scale intensity, not the legacy 0–1 scale.
+let ambientLight = new THREE.AmbientLight(0xFFFFFF, 0.6);
 scene.add(ambientLight);
-let pointLight = new THREE.PointLight(0xFFFFFF, 1);
+let pointLight = new THREE.PointLight(0xFFFFFF, 120);
 pointLight.position.set(10,8,5);
 scene.add(pointLight);
 
@@ -75,11 +79,13 @@ const settings = new (function() {
 	this.subdivide = function () {
 		meshHandler.subdivide()
 		meshViewer.updateMeshes()
+		if (this.activeTool)
+			this.activeTool.refresh();
 		++this.nbSubdivs;
 	};
 	
 	this.showTool = false;
-	this.tooldID = 0;
+	this.toolGen = 0;
 	this.activeTool;
 	this.tools = [];
 	this.toolSize = 0.05;
@@ -93,37 +99,45 @@ const settings = new (function() {
 
 	this.openTool = function () {
 
-
 		if(this.activeTool)
 			this.activeTool.hide();
 
-		if(this.tooldID > this.nbSubdivs) {
-			this.tooldID = this.nbSubdivs;
+		if(this.toolGen > this.nbSubdivs) {
+			this.toolGen = this.nbSubdivs;
 		}
 
-		if(!this.tools[this.tooldID]) {
-			this.tools[this.tooldID] = meshHandler.createTransformTool(this.tooldID);
-			this.tools[this.tooldID].initializeTransformControl(camera, renderer.domElement, render, controls, meshViewer);
-			this.tools[this.tooldID].addTo(scene);
-			this.tools[this.tooldID].resize(this.toolSize);
+		if(!this.tools[this.toolGen]) {
+			this.tools[this.toolGen] = meshHandler.createTransformTool(this.toolGen);
+			this.tools[this.toolGen].initializeTransformControl(camera, renderer.domElement, render, controls, meshViewer);
+			this.tools[this.toolGen].addTo(scene);
+			this.tools[this.toolGen].resize(this.toolSize);
 		}
 
 		if(this.showTool)
-			this.tools[this.tooldID].show();
-		this.activeTool = this.tools[this.tooldID];
+			this.tools[this.toolGen].show();
+		this.activeTool = this.tools[this.toolGen];
 	}
 
 	this.closeTool = function() {
+		if(!this.activeTool)
+			return;
 		this.activeTool.hide();
 		this.activeTool = null;
 	}
 
 	this.resizeTool = function() {
-		this.tools[this.tooldID].resize(this.toolSize);
+		if(this.tools[this.toolGen])
+			this.tools[this.toolGen].resize(this.toolSize);
 	}
 
 	this.saveMesh = function() {
-		console.log(exportCmap2(cmap, 'off'));
+		const off = exportCmap2(cmap, 'off');
+		const blob = new Blob([off], {type: 'text/plain'});
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = (this.mesh || 'mesh') + '_sculpted.off';
+		a.click();
+		URL.revokeObjectURL(a.href);
 	}
 });
 
@@ -131,17 +145,13 @@ function loadMesh (mesh) {
 	cmap = loadCMap2('off', Meshes[mesh + '_off']);
 
 	meshHandler = new MeshHandler(cmap);
-
-	
-	// const dq = DualQuaternion.setFromRotationTranslation(
-	// 	new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.0*Math.PI / 3),
-	// 	new THREE.Quaternion(0, 0, 0.25, 0)
-	// ).normalize()
-	// meshHandler.setTransform(0,0, dq);
 	meshHandler.updatePositions();
 
 	if(meshViewer)
 		meshViewer.delete();
+	settings.tools = [];
+	settings.activeTool = null;
+	settings.nbSubdivs = 0;
 	meshViewer = new MeshViewer(cmap, {
 		vertexColor: settings.vertexColor,
 		edgeColor: settings.edgeColor,
@@ -159,16 +169,6 @@ function loadMesh (mesh) {
 
 }
 
-window.transformTest = function(vid, gen) {
-	const dq = DualQuaternion.setFromRotationTranslation(
-		new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.0*Math.PI / 3),
-		new THREE.Quaternion(0, 0, 0.25, 0)
-	).normalize()
-	meshHandler.setTransform(vid,gen, dq);
-	meshHandler.updatePositions();
-	meshViewer.updateMeshes()
-}
-
 const raycaster = new THREE.Raycaster;
 const mouse = new THREE.Vector2;
 
@@ -179,10 +179,8 @@ function setMouse(event) {
 const mouseDown = function(event) {
 	setMouse(event);
 
-	console.log(event.button);
 	if(settings.activeTool && event.button == 1 ){
 		controls.enableZoom = false;
-		console.log(settings.activeTool);
 		raycaster.setFromCamera(mouse, camera);
 		settings.activeTool.raycast(raycaster);
 	}
@@ -195,7 +193,7 @@ const mouseUp = function(event) {
 window.addEventListener('pointerdown', mouseDown);
 window.addEventListener('pointerup', mouseUp);
 
-const gui = new GUI({autoPlace: true, hideable: true});
+const gui = new GUI({autoPlace: true});
 const settingsFolder = gui.addFolder("Settings");
 settingsFolder.add(settings, 'showVertex').onChange(settings.updateVertexVisibility);
 settingsFolder.add(settings, 'showEdge').onChange(settings.updateEdgeVisibility);
@@ -209,7 +207,7 @@ settingsFolder.add(settings, 'edgeSize').min(0.2).max(5).step(0.05).onChange(set
 gui.add(settings, 'mesh', ['tetrahedron', 'cube', 'octahedron', 'dodecahedron', 'icosahedron']).onChange(loadMesh);
 // gui.add(settings, 'subdivision', ['catmullClark', 'loop △', 'sqrt2 □', 'sqrt3 △', 'doosabin', 'butterfly △']);
 gui.add(settings, 'subdivide');
-gui.add(settings, 'tooldID').onChange(settings.openTool.bind(settings));
+gui.add(settings, 'toolGen').min(0).max(8).step(1).onChange(settings.openTool.bind(settings));
 gui.add(settings, 'showTool').onChange(settings.toggleTool.bind(settings));
 gui.add(settings, 'toolSize').onChange(settings.resizeTool.bind(settings));
 gui.add(settings, 'saveMesh');
@@ -221,7 +219,6 @@ const defaultKeyDown = function(event){
 };
 
 const defaultKeyUp = function(event){
-	console.log(event.which, event.code, event.charCode);
 	switch(event.code) {
 		case "Escape": 
 			break;
@@ -263,16 +260,9 @@ window.addEventListener("keydown", defaultKeyDown);
 window.addEventListener("keyup", defaultKeyUp);
 
 
-'rotate'
 function render()
 {
 	renderer.render(scene, camera);
 }
 
-function mainloop()
-{
-    render();
-    requestAnimationFrame(mainloop);
-}
-
-mainloop();
+renderer.setAnimationLoop(render);

@@ -1,5 +1,5 @@
 
-import * as THREE from '../Libs/three.module.js';
+import * as THREE from 'three';
 
 export function slerp(A, B, alpha, out = false)
 {

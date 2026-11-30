@@ -1,5 +1,6 @@
-import * as THREE from '../Libs/three.module.js'
+import * as THREE from 'three';
 
+/// Shared lifecycle of a cell renderer (vertices / edges / faces / volumes).
 let RendererCellProto = {
 	mesh: undefined,
 	params: undefined,
@@ -15,16 +16,20 @@ let RendererCellProto = {
 	},
 
 	remove: function(){
-		this.mesh.parent.remove(this.mesh);
+		if (this.mesh && this.mesh.parent)
+			this.mesh.parent.remove(this.mesh);
 		this.parent = undefined;
 		return this;
 	},
 
 	delete: function(){
-		if(this.mesh){
+		if (this.mesh) {
 			this.remove();
-			this.mesh.geometry.dispose();
-			delete this.mesh;
+			if (this.mesh.geometry)
+				this.mesh.geometry.dispose();
+			if (this.mesh.material)
+				this.mesh.material.dispose();
+			this.mesh = undefined;
 		}
 		return this;
 	},
@@ -37,11 +42,43 @@ let RendererCellProto = {
 		return this;
 	},
 
+	/// Refresh the live position buffers of an existing mesh.
+	/// (faces override this; other cell types rebuild via `update()`.)
 	update_pos: function(){
-		this.mesh.geometry.verticesNeedUpdate = true;
 		return this;
 	}
 }
+
+
+/// Writes the fan triangulation (f_ids[0], f_ids[i-1], f_ids[i]) of one face
+/// into shared position / normal attributes, duplicating a vertex per triangle
+/// corner so shading is flat per triangle — the look of the old Face3 renderer.
+function writeFan( position, f_ids, faceNormal, posAttr, normAttr, o ) {
+	_a.copy( position[f_ids[0]] );
+	for ( let i = 2; i < f_ids.length; ++i ) {
+		_b.copy( position[f_ids[i - 1]] );
+		_c.copy( position[f_ids[i]] );
+		posAttr.setXYZ( o + 0, _a.x, _a.y, _a.z );
+		posAttr.setXYZ( o + 1, _b.x, _b.y, _b.z );
+		posAttr.setXYZ( o + 2, _c.x, _c.y, _c.z );
+		if ( faceNormal ) {
+			_n.copy( faceNormal );
+		}
+		else {
+			_n.subVectors( _b, _a ).crossVectors( _c, _a ).normalize();
+		}
+		normAttr.setXYZ( o + 0, _n.x, _n.y, _n.z );
+		normAttr.setXYZ( o + 1, _n.x, _n.y, _n.z );
+		normAttr.setXYZ( o + 2, _n.x, _n.y, _n.z );
+		o += 3;
+	}
+	return o;
+}
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _n = new THREE.Vector3();
 
 
 function Renderer(cmap){
@@ -58,7 +95,7 @@ function Renderer(cmap){
 				
 				const material = params.material || new THREE.MeshLambertMaterial({color:(params.color || new THREE.Color(0xFF0000)) });
 
-				/// to handle none contiguous embeddings
+				/// to handle non-contiguous embeddings
 				let maxId = -1;
 				cmap.foreach(vertex, vd => {
 					maxId = maxId < cmap.cell(vertex, vd) ? cmap.cell(vertex, vd) : maxId;
@@ -97,9 +134,21 @@ function Renderer(cmap){
 				let matrix = new THREE.Matrix4();
 				this.mesh.getMatrixAt(id, matrix);
 				matrix.setPosition(position[cmap.cell(vertex, vd)]);
-				// matrix.scale(scale);
 				this.mesh.setMatrixAt(id, matrix);
 				this.mesh.instanceMatrix.needsUpdate = true;
+			},
+
+			/// Live-update one vertex instance from the CMap position attribute.
+			update_pos: function(vd) {
+				if (!this.mesh)
+					return this;
+				const id = this.mesh.instanceId[cmap.cell(vertex, vd)];
+				let matrix = new THREE.Matrix4();
+				this.mesh.getMatrixAt(id, matrix);
+				matrix.setPosition(position[cmap.cell(vertex, vd)]);
+				this.mesh.setMatrixAt(id, matrix);
+				this.mesh.instanceMatrix.needsUpdate = true;
+				return this;
 			},
 		});
 
@@ -189,48 +238,61 @@ function Renderer(cmap){
 				if(cmap.nbCells(face) == 0)
 					return;
 
-				const geometry = new THREE.Geometry();
-				geometry.vertices = position;
-
-				// this.mesh.instanceId = cmap.getAttribute(edge, "instanceId")
-				// || cmap.addAttribute(edge, "instanceId");
-
+				/// Count the fan triangulation (3 vertices per triangle, duplicated
+				/// per corner so every triangle shades flat — the old Face3 look).
+				let nbTriangles = 0;
 				const fds = [];
-				let color = params.color || new THREE.Color(0x0099FF);
-
 				cmap.foreach(face, fd => {
-					let f_ids = [];
-					cmap.foreachIncident(vertex, face, fd, vd => {
-						f_ids.push(cmap.cell(vertex, vd));
-					});
-					let fcolor = color.clone();
-					let normal = params.normals? params.normals[cmap.cell(face, fd)] : undefined;
-					for(let i = 2; i < f_ids.length; i++){
-						let f = new THREE.Face3(f_ids[0],f_ids[i-1],f_ids[i], normal);
-						// f.color = fcolor;
-						geometry.faces.push(f);
-						fds.push(fd);
-
-						if(cmap.isEmbedded(face))
-							f.id = cmap.cell(face, fd);
-					}
+					let n = 0;
+					cmap.foreachIncident(vertex, face, fd, () => { n++; });
+					nbTriangles += Math.max(0, n - 2);
+					fds.push(cmap.isEmbedded(face) ? cmap.cell(face, fd) : fd);
 				}, {useEmb: cmap.isEmbedded(face)});
 
-				if(!params.normals) 
-					geometry.computeFaceNormals();
+				const posAttr = new THREE.BufferAttribute(new Float32Array(nbTriangles * 9), 3);
+				const normAttr = new THREE.BufferAttribute(new Float32Array(nbTriangles * 9), 3);
+				posAttr.setUsage(THREE.DynamicDrawUsage);
+
+				const writeTriangles = () => {
+					let o = 0;
+					cmap.foreach(face, fd => {
+						const f_ids = [];
+						cmap.foreachIncident(vertex, face, fd, vd => {
+							f_ids.push(cmap.cell(vertex, vd));
+						});
+						const faceNormal = params.normals && cmap.isEmbedded(face)
+							? params.normals[cmap.cell(face, fd)]
+							: undefined;
+						o = writeFan(position, f_ids, faceNormal, posAttr, normAttr, o);
+					}, {useEmb: cmap.isEmbedded(face)});
+				};
+				writeTriangles();
+
+				const geometry = new THREE.BufferGeometry();
+				geometry.setAttribute("position", posAttr);
+				geometry.setAttribute("normal", normAttr);
 
 				let material = params.material || new THREE.MeshLambertMaterial({
 					color:params.color || 0xBBBBBB,
 					side: params.side || THREE.FrontSide,
 					transparent: params.transparent || false,
 					opacity: params.opacity || 1,
-					vertexColors: THREE.FaceColors
-					// wireframe: true
 				});
 
 				this.mesh = new THREE.Mesh(geometry, material);
 				this.mesh.fd = fds;
 				this.mesh.layers.set(params.layer || 0);
+
+				/// Live position update: refill the position buffer from the CMap
+				/// attribute and recompute the flat normals in place.
+				this.update_pos = function(){
+					if (!this.mesh)
+						return this;
+					writeTriangles();
+					posAttr.needsUpdate = true;
+					normAttr.needsUpdate = true;
+					return this;
+				};
 				return this;
 			}
 		});
@@ -246,11 +308,11 @@ function Renderer(cmap){
 			create: function(params = {}){
 				this.params = params;
 
-				let material;
 				const colors = params.volume_colors;
-				if(params.volume_colors){
+				let material;
+				if(colors){
 					material = new THREE.MeshLambertMaterial({
-						vertexColors: THREE.FaceColors,
+						vertexColors: true,
 						side: params.side || THREE.FrontSide
 					});
 				}
@@ -268,7 +330,6 @@ function Renderer(cmap){
 					cmap.setEmbeddings(cmap.vertex2);
 
 				let v2_id = cmap.addAttribute(cmap.vertex2, "v2_id");
-				let mesh_center = new THREE.Vector3();
 				let markerVertices = cmap.newMarker(cmap.vertex2);
 				let markerFaces = cmap.newMarker();
 				let id = 0;
@@ -277,62 +338,72 @@ function Renderer(cmap){
 					if(cmap.isBoundary(wd))
 						return;
 
-					const geometry = new THREE.Geometry();
 					center.set(0, 0, 0);
-					/// replace with foreach incident vertex2
 					id = 0;
+					const corners = [];
 					cmap.foreachIncident(cmap.vertex2, volume, wd, v2d => {
 						v2_id[cmap.cell(cmap.vertex2, v2d)] = id++;
-						
+						corners.push(position[cmap.cell(vertex, v2d)].clone());
 						center.add(position[cmap.cell(vertex, v2d)]);
-						geometry.vertices.push(position[cmap.cell(vertex, v2d)].clone());}
-						, true);
-
+					}, true);
 					center.divideScalar(id);
-					for(let i = 0; i < geometry.vertices.length; ++i){
-						geometry.vertices[i].sub(center);
-					}
-				
-					/// replace with foreach incident face
+
+					/// fan triangulation of the volume's faces (centered corners)
+					const volFaces = [];
 					cmap.foreachDartOf(volume, wd, fd => {
 						if(markerFaces.marked(fd))
 							return;
 
-						let f_ids = [];
+						const f_ids = [];
 						cmap.foreachDartPhi1(fd, vd => {
 							f_ids.push(v2_id[cmap.cell(cmap.vertex2, vd)]);
 							markerFaces.mark(vd);
 						});
 
-						for(let i = 2; i < f_ids.length; i++){
-							let f = new THREE.Face3(f_ids[0],f_ids[i-1],f_ids[i]);
-							geometry.faces.push(f);
-
-							if(cmap.isEmbedded(volume))
-								f.id = cmap.cell(volume, fd);
-						}
-
+						volFaces.push({
+							f_ids,
+							color: colors ? colors[cmap.cell(volume, fd)].clone() : undefined,
+						});
 					});
 
-					if(params.volume_colors){
-						geometry.faces.forEach(f => f.color = colors[f.id].clone());
-					}
+					let nbTriangles = 0;
+					volFaces.forEach(f => {
+						nbTriangles += Math.max(0, f.f_ids.length - 2);
+					});
 
+					const posAttr = new THREE.BufferAttribute(new Float32Array(nbTriangles * 9), 3);
+					const normAttr = new THREE.BufferAttribute(new Float32Array(nbTriangles * 9), 3);
+					const colAttr = colors ? new THREE.BufferAttribute(new Float32Array(nbTriangles * 9), 3) : undefined;
 
-					geometry.computeFaceNormals();
+					const rel = corners.map(c => c.clone());
+					for (let i = 0; i < rel.length; ++i)
+						rel[i].sub(center);
+
+					let o = 0;
+					volFaces.forEach(f => {
+						const start = o;
+						o = writeFan(rel, f.f_ids, undefined, posAttr, normAttr, o);
+						if (colAttr && f.color) {
+							for (let k = start; k < o; ++k)
+								colAttr.setXYZ(k, f.color.r, f.color.g, f.color.b);
+						}
+					});
+
+					const geometry = new THREE.BufferGeometry();
+					geometry.setAttribute("position", posAttr);
+					geometry.setAttribute("normal", normAttr);
+					if (colAttr)
+						geometry.setAttribute("color", colAttr);
+
 					let vol = new THREE.Mesh(geometry, material);
 					vol.position.copy(center);
 					vol.layers.set(params.layer || 0);
 					this.mesh.add(vol);
-					mesh_center.add(center);
 				}, {useEmb: cmap.isEmbedded(volume)});
 				this.mesh.layers.set(params.layer || 0);
 				markerFaces.remove();
 				markerVertices.remove();
 				v2_id.delete();
-				// mesh_center.divideScalar(this.mesh.children.length);
-				// this.mesh.position.copy(mesh_center.negate());
-				// this.mesh.children.forEach(vol => vol.position.sub(mesh_center));
 				return this;
 			},
 
@@ -345,20 +416,6 @@ function Renderer(cmap){
 		delete this.volumes;
 	else
 		this.cells.push(this.volumes);
-
-	// let mesh = new THREE.Group();
-	// this.create = function()
-	// {
-	// 	cells.forEach(cell => {
-
-	// 	});
-	// };
-
-	// this.add = function(){};
-	// this.add = function(){};
-	// this.add = function(){};
-	// this.add = function(){};
-	// this.add = function(){};
 }
 
 export default Renderer;

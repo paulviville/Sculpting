@@ -1,5 +1,5 @@
-import { TransformControls } from './CMapJS/Libs/TransformControls.js';
-import * as THREE from './CMapJS/Libs/three.module.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import * as THREE from 'three';
 import { DualQuaternion } from './DualQuaternion.js';
 
 const geometry = new THREE.SphereGeometry(1, 10, 10);	
@@ -24,6 +24,7 @@ export default class TransformTool {
     #meshViewer;
 
     #targetVertex = 0;
+    #hasTarget = false;
 
     constructor ( meshHandler, generationId ) {
         this.#meshHandler = meshHandler;
@@ -87,6 +88,7 @@ export default class TransformTool {
 
     #setTarget ( id ) {
         this.#targetVertex = id;
+        this.#hasTarget = true;
         const dq = this.#positions0[this.#targetVertex].clone();
         this.#transforms[this.#targetVertex] ??= new DualQuaternion();
         const trans = this.#transforms[this.#targetVertex];
@@ -108,11 +110,33 @@ export default class TransformTool {
     initializeTransformControl ( camera, dom, renderFunc, orbitControls, meshViewer ) {
         this.#dummy = new THREE.Group();
         this.#transformControl = new TransformControls(camera, dom);
-        this.#transformControl.attach(this.#dummy)
+        this.#transformControl.attach(this.#dummy);
         this.#renderFunc = renderFunc;
         this.#orbitControls = orbitControls;
         this.#meshViewer = meshViewer;
 
+        /// register once — show()/hide() toggle visibility, not listeners
+        this.#transformControl.addEventListener('change', this.#onChange.bind(this));
+        this.#transformControl.addEventListener('dragging-changed', function(event) {
+            orbitControls.enabled = !event.value;
+        });
+    }
+
+    setMode ( mode ) {
+        this.#transformControl.setMode(mode);
+    }
+
+    setSpace ( space ) {
+        this.#transformControl.setSpace(space);
+    }
+
+    /// Rebuild instance matrices from the current positions/transforms
+    /// (call after subdivision / external position updates).
+    refresh ( ) {
+        this.#update();
+        this.#updateRenderer();
+        if (this.#hasTarget)
+            this.#setTarget(this.#targetVertex);
     }
 
     #computeTransform( id ) {
@@ -152,27 +176,17 @@ export default class TransformTool {
         this.#updateRenderer();
         this.#setTarget(this.#targetVertex);
 
-        
-
         this.#scene.add(this.#renderer);
-        this.#scene.add(this.#dummy)
-        this.#scene.add(this.#transformControl);
-
-        const controls = this.#orbitControls
-        this.#transformControl.addEventListener('change', this.#onChange.bind(this));
-        this.#transformControl.addEventListener('dragging-changed', function(event) {
-            controls.enabled = !event.value;
-        });
-        this.#transformControl.enabled = true;
+        this.#scene.add(this.#dummy);
+        // NOTE (three r169+): TransformControls renders itself and is NOT
+        // added to the scene anymore.
+        this.#transformControl.visible = true;
     }
 
     hide ( ) {
         this.#scene.remove(this.#renderer);
-        this.#scene.remove(this.#dummy)
-        this.#scene.remove(this.#transformControl);
-
-        this.#transformControl.enabled = false;
-
+        this.#scene.remove(this.#dummy);
+        this.#transformControl.visible = false;
     }
 
     raycast ( raycaster ) { 

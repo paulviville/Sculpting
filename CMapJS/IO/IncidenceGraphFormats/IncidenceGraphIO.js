@@ -1,5 +1,5 @@
 import IncidenceGraph from '../../CMap/IncidenceGraph.js';
-import {Vector3} from '../../Libs/three.module.js';
+import {Vector3} from 'three';
 import {importIG, exportIG} from './Ig.js';
 
 export function importIncidenceGraph(format, fileStr){

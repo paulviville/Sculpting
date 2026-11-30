@@ -1,5 +1,5 @@
 import {cutAllEdges} from '../../../Utils/Subdivision.js';
-import {Vector3} from '../../../Libs/three.module.js';
+import {Vector3} from 'three';
 
 function beta(n){
 	return n == 3? 3/16 : 3/(8*n);

@@ -1,7 +1,7 @@
 import {geometryFromStr as surfaceGeometryFromStr} from '../IO/Surface_Formats/CMap2IO.js';
 import {geometryFromStr as volumesGeometryFromStr} from '../IO/Volumes_Formats/CMap3IO.js';
 import {computeHexScaledJacobian} from '../Modeling/Quality/Scaled_Jacobians.js';
-import * as THREE from '../Libs/three.module.js';
+import * as THREE from 'three';
 
 const mesh_color = new THREE.Color(0x60c3f4);
 
