@@ -1,0 +1,127 @@
+/* Light theme on top of reveal's "white", from the Holocube deck. Colours match the scenes:
+   controls = red, curves and surfaces = blue, references = pink, rotation = purple, translation = green. */
+:root {
+	--r-background-color: #fcfcfb;
+	--r-main-color: #1f1f1e;
+	--r-heading-color: #1f1f1e;
+	--r-main-font: Inter, "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+	--r-heading-font: var(--r-main-font);
+	--r-main-font-size: 30px;
+	--r-heading-font-weight: 650;
+	--r-heading-text-transform: none;
+	--r-heading-letter-spacing: -0.01em;
+	--r-heading1-size: 2.1em;
+	--r-heading2-size: 1.45em;
+	--r-heading3-size: 1.05em;
+	--r-link-color: #2a78d6;
+	--r-link-color-hover: #1c5cab;
+	--r-selection-background-color: #cde2fb;
+
+	--result: #2a78d6;
+	--control: #d92323;
+	--reference: #e11584;
+	--rotation: #7048e8;
+	--translation: #2b8a3e;
+	--ink-2: #5f5e5a;
+	--muted: #8a8984;
+	--panel: #f3f2ef;
+	--line: #e3e1dc;
+}
+
+.reveal { color: var(--r-main-color); }
+.reveal .slides section { text-align: left; }
+.reveal h1, .reveal h2, .reveal h3 { margin-bottom: 0.45em; }
+.reveal h2 { border-bottom: 2px solid var(--line); padding-bottom: 0.2em; }
+.reveal p, .reveal li { line-height: 1.35; }
+.reveal ul { margin-left: 1em; }
+.reveal li { margin: 0.25em 0; }
+.reveal small, .reveal .note { color: var(--ink-2); font-size: 0.62em; }
+.reveal .muted { color: var(--muted); }
+.reveal .result { color: var(--result); font-weight: 600; }
+.reveal .control { color: var(--control); font-weight: 600; }
+.reveal .reference { color: var(--reference); font-weight: 600; }
+.reveal .rotation { color: var(--rotation); font-weight: 600; }
+.reveal .translation { color: var(--translation); font-weight: 600; }
+.reveal .kicker { color: var(--ink-2); font-size: 0.55em; text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 0.4em; }
+
+/* Layout helpers */
+.reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+.reveal .cols-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; align-items: start; }
+.reveal .cols-wide { display: grid; grid-template-columns: 1.55fr 1fr; gap: 30px; align-items: start; }
+.reveal .center { text-align: center; }
+.reveal .full { width: 100%; }
+
+/* Canvases (reveal-three) */
+.reveal canvas[data-three] { width: 100%; aspect-ratio: 3 / 2; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.reveal canvas.tall { aspect-ratio: 4 / 3; }
+.reveal canvas.square { aspect-ratio: 1 / 1; }
+.reveal canvas.wide { aspect-ratio: 21 / 9; }
+.reveal .caption { font-size: 0.55em; color: var(--ink-2); margin-top: 0.35em; }
+.reveal .caption b { color: var(--r-main-color); }
+
+/* Controls under live canvases */
+.reveal .controls-row { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; font-size: 0.56em; color: var(--ink-2); margin-top: 0.6em; }
+.reveal .controls-row label { display: flex; align-items: center; gap: 8px; }
+.reveal .controls-row input[type="range"] { width: 150px; accent-color: var(--result); }
+.reveal .controls-row select, .reveal .controls-row button {
+	font: inherit; font-size: 1em; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--r-main-color); cursor: pointer;
+}
+.reveal .controls-row button:hover { border-color: var(--result); }
+.reveal .readout { font-variant-numeric: tabular-nums; color: var(--r-main-color); }
+
+/* Boxes and diagrams */
+.reveal .card { background: var(--panel); border-radius: 12px; padding: 18px 22px; }
+.reveal .card h3 { margin: 0 0 0.3em; font-size: 0.8em; }
+.reveal .card p, .reveal .card li { font-size: 0.7em; }
+.reveal .chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.6em; }
+.reveal .chain .step { background: var(--panel); border-radius: 10px; padding: 12px 14px; text-align: center; min-width: 120px; }
+.reveal .chain .step b { display: block; font-size: 1.05em; margin-bottom: 0.2em; }
+.reveal .chain .step.main { background: #e8f1fc; color: inherit; font-weight: 400; }
+.reveal .chain .arrow { color: var(--muted); font-size: 1.4em; }
+
+/* Step lists driven by fragments */
+.reveal ol.steps { counter-reset: s; list-style: none; margin-left: 0; }
+.reveal ol.steps li { counter-increment: s; padding-left: 1.6em; position: relative; font-size: 0.72em; }
+.reveal ol.steps li::before { content: counter(s); position: absolute; left: 0; width: 1.2em; height: 1.2em; border-radius: 50%; background: var(--panel); text-align: center; font-size: 0.8em; line-height: 1.2em; top: 0.15em; }
+.reveal ol.steps li.current-fragment::before { background: var(--result); color: #fff; }
+
+
+/* Formulas */
+.reveal .katex { font-size: 1.08em; }
+.reveal .katex-display { margin: 0.45em 0; text-align: left; }
+.reveal .katex-display > .katex { text-align: left; }
+.reveal .katex-display > .katex > .katex-html { width: max-content; }
+.reveal table.compare { margin: 0; width: 100%; font-size: 0.68em; border-collapse: collapse; }
+.reveal table.compare th, .reveal table.compare td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.reveal table.compare tr:last-child td { border-bottom: 0; }
+
+/* Live scenes */
+.reveal canvas[data-three] { cursor: grab; touch-action: none; }
+.reveal canvas.demo { aspect-ratio: auto; height: 490px; }
+.reveal canvas.compare { aspect-ratio: 16 / 9; }
+.reveal .cols-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: start; }
+.reveal .controls-row input[type="checkbox"] { accent-color: var(--result); }
+.reveal .readout { min-height: 1.3em; }
+.reveal .logos { display: flex; gap: 34px; align-items: center; margin-top: 1.4em; }
+.reveal .logos img { height: 70px; margin: 0; }
+.reveal .full-height { min-height: 690px; }
+
+/* Selection box of the editor: placed in pixels of the screen, on a scaled slide */
+.reveal .stage { position: relative; }
+.reveal .selection-box { position: absolute; zoom: calc(1 / var(--slide-scale, 1)); border: 1px solid #4895ef; background: rgba(72, 149, 239, 0.15); pointer-events: none; }
+
+/* Levels */
+.reveal .chain.levels { flex-wrap: nowrap; font-size: 0.62em; align-items: stretch; }
+.reveal .chain.levels .step { flex: 1; min-width: 0; }
+.reveal .chain.levels .arrow { align-self: center; text-align: center; font-size: 1em; white-space: nowrap; }
+.reveal .chain.levels .arrow b { display: block; font-size: 1.5em; font-weight: 400; line-height: 1; }
+.reveal .delta { color: var(--control); font-weight: 600; }
+
+/* Stencils of the subdivision schemes */
+.reveal svg.stencil { width: 100%; height: 210px; display: block; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+.stencil line, .stencil path { stroke: #b9b7b1; stroke-width: 2; fill: none; }
+.stencil circle { fill: #e0c04c; stroke: #fff; stroke-width: 2; }
+.stencil circle.new { fill: var(--result); }
+.stencil text { font: 600 15px var(--r-main-font); fill: var(--r-main-color); text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+.reveal table.compare .yes { color: var(--translation); font-weight: 600; }
+.reveal table.compare .no { color: var(--control); font-weight: 600; }

@@ -1,0 +1,4 @@
+[submodule "libs/CMapJS"]
+	path = libs/CMapJS
+	url = https://github.com/paulviville/CMapJS.git
+	branch = modern-rewrite

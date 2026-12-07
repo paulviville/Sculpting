@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Multiresolution sculpting</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/white.css">
+	<link rel="stylesheet" href="theme.css">
+	<!-- same versions as ../index.html -->
+	<script type="importmap">
+	{
+		"imports": {
+			"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+			"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+			"cmapjs/": "../libs/CMapJS/"
+		}
+	}
+	</script>
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ Title -->
+<section id="title">
+	<div class="cols-wide full-height" style="align-items:center">
+		<div>
+			<div class="kicker">Subdivision · Levels · Dual quaternions</div>
+			<h1 style="margin-bottom:0.2em">Multiresolution sculpting</h1>
+			<p style="font-size:0.85em;color:var(--ink-2);margin-top:0">Coarse shapes, fine details, and details that follow</p>
+			<p style="font-size:0.7em;margin-top:1.6em"><b>Paul Viville</b></p>
+			<div class="logos">
+				<img src="images/IGG.png" alt="IGG"><img src="images/ICube.png" alt="ICube" style="height:50px"><img src="images/CNRS.jpg" alt="CNRS">
+			</div>
+		</div>
+		<canvas id="titleCanvas" class="square" data-three="./scenes/multires.js" data-three-preload
+				data-three-options='{"example":"tail","geometry":"DQ, shortest path","period":{"bend":10},"position":[0.5,0.35,1.6]}'></canvas>
+	</div>
+	<aside class="notes">24 vertices give the pose of the tail, 20 more the spikes. Everything in this deck is computed live with the code of the Sculpting app.</aside>
+</section>
+
+<!-- ============================================================ Problem -->
+<section id="problem">
+	<div class="kicker">The problem</div>
+	<h2>A shape has several scales</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="problemCanvas" data-three="./scenes/multires.js"
+				data-three-options='{"example":"starfish","geometry":"DQ, shortest path","amounts":{"curl":0,"bumps":0},"position":[0.5,0.9,1.1],"zoom":1.2}'></canvas>
+			<div class="controls-row">
+				<label>pose <input type="range" min="0" max="1" step="0.01" value="0" data-three-input="amounts" data-three-key="curl" style="width:200px"></label>
+				<label>bumps <input type="range" min="0" max="1" step="0.01" value="0" data-three-input="amounts" data-three-key="bumps" style="width:200px"></label>
+			</div>
+		</div>
+		<ul style="font-size:0.78em">
+			<li>Overall <b>pose</b>: few vertices, large motions</li>
+			<li>Surface <b>details</b>: many vertices, small motions</li>
+			<li class="fragment">With a single fine mesh, changing the pose means moving thousands of vertices, and keeping the details intact</li>
+			<li class="fragment">We want to edit <b>any scale, in any order</b>, without redoing the others</li>
+		</ul>
+	</div>
+	<aside class="notes">Raise the bumps first, then the arms, then change the bumps again. The displayed mesh has 5602 vertices. Only 80 are edited for the pose, and 36 for the bumps.</aside>
+</section>
+
+<!-- ============================================================ Subdivision -->
+<section id="subdivision">
+	<div class="kicker">Background · Subdivision</div>
+	<h2>From a coarse mesh to a smooth surface</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="subdivisionCanvas" data-three="./scenes/multires.js"
+				data-three-options='{"example":"cube","readout":"subdivisionReadout","autoRotate":1,"view":{"level":0,"cage":0,"edges":true,"smooth":false}}'></canvas>
+			<div class="controls-row"><span class="readout" id="subdivisionReadout"></span></div>
+		</div>
+		<ol class="steps">
+			<li>A coarse mesh: a cube, 8 vertices</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"level":1}' data-three-on-hide="view" data-three-on-hide-data='{"level":0}'>One step <b>splits the faces</b>, and places the vertices of the new mesh</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"level":2}' data-three-on-hide="view" data-three-on-hide-data='{"level":1}'>The same rule again</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"level":4,"smooth":true,"edges":false}' data-three-on-hide="view" data-three-on-hide-data='{"level":2,"smooth":false,"edges":true}'>After a few steps, close to the <b>smooth limit surface</b></li>
+			<li class="fragment">The 8 vertices still control all of it: moving one moves a smooth region</li>
+		</ol>
+	</div>
+	<aside class="notes">Catmull-Clark. After the first step all faces are quads, and their number is multiplied by 4 at each step.</aside>
+</section>
+
+<!-- ============================================================ Masks -->
+<section id="masks">
+	<div class="kicker">Background · Subdivision</div>
+	<h2>Every new point is a weighted average</h2>
+	<div class="cols-4">
+		<div><svg class="stencil" viewBox="0 0 240 190" role="img" aria-label="Face point: mean of the corners">
+				<path d="M60 40H180V150H60Z"/>
+				<circle cx="60" cy="40" r="7"/><text x="60" y="27">1/4</text>
+				<circle cx="180" cy="40" r="7"/><text x="180" y="27">1/4</text>
+				<circle cx="180" cy="150" r="7"/><text x="180" y="174">1/4</text>
+				<circle cx="60" cy="150" r="7"/><text x="60" y="174">1/4</text>
+				<circle cx="120" cy="95" r="9" class="new"/>
+			</svg><div class="caption"><b>Catmull-Clark</b> · face point</div></div>
+		<div><svg class="stencil" viewBox="0 0 240 190" role="img" aria-label="Edge point: 3/8 for the ends, 1/16 for the other corners">
+				<path d="M40 45H200V145H40Z"/><path d="M120 45V145"/>
+				<circle cx="40" cy="45" r="7"/><text x="40" y="32">1/16</text>
+				<circle cx="200" cy="45" r="7"/><text x="200" y="32">1/16</text>
+				<circle cx="120" cy="45" r="7"/><text x="120" y="32">3/8</text>
+				<circle cx="40" cy="145" r="7"/><text x="40" y="169">1/16</text>
+				<circle cx="120" cy="145" r="7"/><text x="120" y="169">3/8</text>
+				<circle cx="200" cy="145" r="7"/><text x="200" y="169">1/16</text>
+				<circle cx="120" cy="95" r="9" class="new"/>
+			</svg><div class="caption"><b>Catmull-Clark</b> · edge point</div></div>
+		<div><svg class="stencil" viewBox="0 0 240 190" role="img" aria-label="Vertex point: 9/16 for the vertex, 3/32 for its neighbors, 1/64 for the corners">
+				<path d="M40 30H200V160H40Z"/><path d="M120 30V160"/><path d="M40 95H200"/>
+				<circle cx="40" cy="30" r="7"/><text x="40" y="17">1/64</text>
+				<circle cx="120" cy="30" r="7"/><text x="120" y="17">3/32</text>
+				<circle cx="200" cy="30" r="7"/><text x="200" y="17">1/64</text>
+				<circle cx="40" cy="95" r="7"/><text x="40" y="82">3/32</text>
+				<circle cx="200" cy="95" r="7"/><text x="200" y="82">3/32</text>
+				<circle cx="40" cy="160" r="7"/><text x="40" y="183">1/64</text>
+				<circle cx="120" cy="160" r="7"/><text x="120" y="183">3/32</text>
+				<circle cx="200" cy="160" r="7"/><text x="200" y="183">1/64</text>
+				<circle cx="120" cy="95" r="9" class="new"/><text x="120" y="81">9/16</text>
+			</svg><div class="caption"><b>Catmull-Clark</b> · moved vertex</div></div>
+		<div><svg class="stencil" viewBox="-10 0 260 190" role="img" aria-label="Butterfly: 1/2 for the ends, 1/8 for the opposite corners, -1/16 for the wings">
+				<path d="M70 95H170L120 30Z"/><path d="M70 95H170L120 160Z"/><path d="M70 95L20 30H120"/><path d="M170 95L220 30H120"/><path d="M70 95L20 160H120"/><path d="M170 95L220 160H120"/>
+				<circle cx="70" cy="95" r="7"/><text x="70" y="119">1/2</text>
+				<circle cx="170" cy="95" r="7"/><text x="170" y="119">1/2</text>
+				<circle cx="120" cy="30" r="7"/><text x="120" y="17">1/8</text>
+				<circle cx="120" cy="160" r="7"/><text x="120" y="183">1/8</text>
+				<circle cx="20" cy="30" r="7"/><text x="20" y="17">−1/16</text>
+				<circle cx="220" cy="30" r="7"/><text x="220" y="17">−1/16</text>
+				<circle cx="20" cy="160" r="7"/><text x="20" y="183">−1/16</text>
+				<circle cx="220" cy="160" r="7"/><text x="220" y="183">−1/16</text>
+				<circle cx="120" cy="95" r="9" class="new"/>
+			</svg><div class="caption"><b>Butterfly</b> · edge point, vertices do not move</div></div>
+	</div>
+	<div class="cols" style="margin-top:0.7em">
+		<div style="font-size:0.8em">
+			\[ p' = \sum_i w_i\, p_i \qquad \sum_i w_i = 1 \]
+			<p style="font-size:0.85em">The weights only depend on the <b>connectivity</b>, not on the positions.</p>
+		</div>
+		<div class="card fragment">
+			<h3>Two consequences</h3>
+			<ul>
+				<li>The weights are recorded once, then evaluated again after each edit</li>
+				<li>Anything that can be averaged can be subdivided, not only positions</li>
+			</ul>
+		</div>
+	</div>
+	<aside class="notes">Blue: the new point. Yellow: the points it averages. Weights for regular meshes, 4 quads or 6 triangles around a vertex. For a Catmull-Clark vertex of degree n: (F + 2R + (n − 3) P) / n, F being the mean of the face points and R the one of the edge midpoints. The second consequence is the one used for dual quaternions.</aside>
+</section>
+
+<!-- ============================================================ Schemes -->
+<section id="schemes">
+	<div class="kicker">Background · Subdivision</div>
+	<h2>Approximating or interpolating</h2>
+	<div class="cols-4">
+		<div>
+			<canvas id="scheme0" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","scheme":"catmullClark","amounts":{"pull":1},"position":[1.2,0.5,0.5],"view":{"cage":0,"size":0.06}}'></canvas>
+			<div class="caption"><b>Catmull-Clark</b> · approximating, quads</div>
+		</div>
+		<div>
+			<canvas id="scheme1" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","scheme":"loop △","amounts":{"pull":1},"position":[1.2,0.5,0.5],"view":{"cage":0,"size":0.06}}'></canvas>
+			<div class="caption"><b>Loop</b> · approximating, triangles</div>
+		</div>
+		<div>
+			<canvas id="scheme2" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","scheme":"doosabin","amounts":{"pull":1},"position":[1.2,0.5,0.5],"view":{"cage":0,"size":0.06}}'></canvas>
+			<div class="caption"><b>Doo-Sabin</b> · approximating, keeps no vertex</div>
+		</div>
+		<div>
+			<canvas id="scheme3" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","scheme":"butterfly △","amounts":{"pull":1},"position":[1.2,0.5,0.5],"view":{"cage":0,"size":0.06}}'></canvas>
+			<div class="caption"><b>Butterfly</b> · interpolating, triangles</div>
+		</div>
+	</div>
+	<div class="controls-row"><label>pull one vertex <input type="range" min="0" max="1" step="0.01" value="1" data-three-target="*" data-three-input="amounts" data-three-key="pull" style="width:300px"></label></div>
+	<ul style="font-size:0.75em;margin-top:0.6em">
+		<li><b>Approximating</b>: smoother, but the surface stays behind the vertex that is pulled</li>
+		<li><b>Interpolating</b>: the surface goes through the vertex, and can overshoot around it</li>
+		<li class="fragment">For sculpting, each level can use its own scheme</li>
+	</ul>
+	<aside class="notes">The same icosahedron, 3 steps of each scheme. The app also has √2, √3 and an interpolating Catmull-Clark. Butterfly here is the original one, which is only smooth around vertices of degree 6: these have 5.</aside>
+</section>
+
+<!-- ============================================================ Levels -->
+<section id="levels">
+	<div class="kicker">Multiresolution</div>
+	<h2>One level per subdivision, with its deltas</h2>
+	<div class="chain levels" style="margin:1em 0 0.9em">
+		<div class="step"><b>Level 0</b>the mesh \(b^0\)<br><span class="delta">+ deltas \(\delta^0\)</span><br>= \(p^0\)</div>
+		<div class="arrow">subdivide<b>→</b></div>
+		<div class="step"><b>Level 1</b>\(b^1 = S\,p^0\)<br><span class="delta">+ deltas \(\delta^1\)</span><br>= \(p^1\)</div>
+		<div class="arrow">subdivide<b>→</b></div>
+		<div class="step"><b>Level 2</b>\(b^2 = S\,p^1\)<br><span class="delta">+ deltas \(\delta^2\)</span><br>= \(p^2\)</div>
+		<div class="arrow">…<b>→</b></div>
+		<div class="step main"><b>Displayed</b>the finest level,<br>with all the deltas</div>
+	</div>
+	<div class="cols">
+		<div style="font-size:0.85em">
+			\[ p^{k} = \underbrace{S\,p^{k-1}}_{\text{base } b^k} + \textcolor{#d92323}{\delta^{k}} \]
+			<p style="font-size:0.85em">The <b>base</b> is what the subdivision predicts. The <span class="delta">delta</span> is what the artist changed.</p>
+		</div>
+		<ul style="font-size:0.75em">
+			<li class="fragment">Editing a vertex of the level <i>k</i> only writes its delta: \( \delta = p - b \)</li>
+			<li class="fragment">The <b>next levels follow</b>: their bases are computed again, their deltas are kept and applied on top</li>
+			<li class="fragment">The <b>previous levels do not change</b></li>
+		</ul>
+	</div>
+	<aside class="notes">S is one step of any scheme, it can be different on each level. Most deltas are zero, and are not stored. This is the principle of the sculpting tools with subdivision levels, such as the multiresolution modifier of Blender.</aside>
+</section>
+
+<!-- ============================================================ Example: a head -->
+<section id="head">
+	<div class="kicker">Multiresolution · Example</div>
+	<h2>A head from a cube</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="headCanvas" data-three="./scenes/multires.js"
+				data-three-options='{"example":"head","amounts":{"shape":0,"muzzle":0,"ears":0,"details":0},"position":[0.5,0.3,1.4],"zoom":1.25,"view":{"cage":0}}'></canvas>
+			<div class="caption">Vertices of the edited level: <span class="delta">red</span> with a delta, <b style="color:#a98a14">yellow</b> without</div>
+		</div>
+		<ol class="steps">
+			<li>A cube, displayed after 4 subdivisions</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"shape":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"shape":0}'><b>Level 0</b>, 8 deltas: the chin is narrower</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"cage":1}' data-three-on-hide="view" data-three-on-hide-data='{"cage":0}'><b>Level 1</b> has 26 vertices…</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"muzzle":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"muzzle":0}'>…1 of them is enough for the muzzle</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"cage":2}' data-three-on-hide="view" data-three-on-hide-data='{"cage":1}'><b>Level 2</b> has 98 vertices…</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"ears":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"ears":0}'>…4 of them for the ears and the eye sockets</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"cage":3,"size":0.09}' data-three-on-hide="view" data-three-on-hide-data='{"cage":2,"size":0.07}'><b>Level 3</b> has 386 vertices…</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"details":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"details":0}'>…15 of them for the eyes, the nose and the mouth</li>
+			<li class="fragment" data-three-on-show="view" data-three-on-show-data='{"cage":-1}' data-three-on-hide="view" data-three-on-hide-data='{"cage":3}'><b>28 deltas</b> for 1538 vertices</li>
+		</ol>
+	</div>
+	<aside class="notes">Positions only, with Catmull-Clark on all levels.</aside>
+</section>
+
+<!-- ============================================================ Mixing levels -->
+<section id="mixing">
+	<div class="kicker">Multiresolution · Example</div>
+	<h2>Levels stay independent</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="mixingCanvas" data-three="./scenes/multires.js"
+				data-three-options='{"example":"head","position":[0.5,0.3,1.4],"zoom":1.1}'></canvas>
+		</div>
+		<div>
+			<div class="controls-row" style="flex-direction:column;align-items:flex-end;width:max-content;font-size:0.65em;margin-top:0">
+				<label>level 0 · shape <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-input="amounts" data-three-key="shape" style="width:170px"></label>
+				<label>level 1 · muzzle <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-input="amounts" data-three-key="muzzle" style="width:170px"></label>
+				<label>level 2 · ears, sockets <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-input="amounts" data-three-key="ears" style="width:170px"></label>
+				<label>level 3 · eyes, nose, mouth <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-input="amounts" data-three-key="details" style="width:170px"></label>
+			</div>
+			<ul style="font-size:0.75em;margin-top:1.2em">
+				<li>Each slider scales the deltas of <b>one level</b></li>
+				<li>They can be changed in <b>any order</b>: nothing has to be sculpted again</li>
+				<li class="fragment">Removing a level of detail, or making it stronger, is only a change of deltas</li>
+			</ul>
+		</div>
+	</div>
+	<aside class="notes">Set the ears to 0, then the details: the rest of the face stays. With more than 1 the features are exaggerated.</aside>
+</section>
+
+<!-- ============================================================ Brush size -->
+<section id="brush">
+	<div class="kicker">Multiresolution</div>
+	<h2>The level is the size of the brush</h2>
+	<div class="cols-4">
+		<div>
+			<canvas id="brush0" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"brush","amounts":{"level0":1},"position":[1.25,0.55,0.35],"zoom":1.35,"readout":"brushReadout0","info":"moved","view":{"cage":0,"size":0.07}}'></canvas>
+			<div class="caption"><b>Level 0</b> · <span class="readout" id="brushReadout0"></span></div>
+			<div class="controls-row" style="margin-top:0.2em"><label>delta <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-target="brush0" data-three-input="amounts" data-three-key="level0" style="width:150px"></label></div>
+		</div>
+		<div>
+			<canvas id="brush1" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"brush","amounts":{"level1":1},"position":[1.25,0.55,0.35],"zoom":1.35,"readout":"brushReadout1","info":"moved","view":{"cage":1,"size":0.07}}'></canvas>
+			<div class="caption"><b>Level 1</b> · <span class="readout" id="brushReadout1"></span></div>
+			<div class="controls-row" style="margin-top:0.2em"><label>delta <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-target="brush1" data-three-input="amounts" data-three-key="level1" style="width:150px"></label></div>
+		</div>
+		<div>
+			<canvas id="brush2" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"brush","amounts":{"level2":1},"position":[1.25,0.55,0.35],"zoom":1.35,"readout":"brushReadout2","info":"moved","view":{"cage":2,"size":0.07}}'></canvas>
+			<div class="caption"><b>Level 2</b> · <span class="readout" id="brushReadout2"></span></div>
+			<div class="controls-row" style="margin-top:0.2em"><label>delta <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-target="brush2" data-three-input="amounts" data-three-key="level2" style="width:150px"></label></div>
+		</div>
+		<div>
+			<canvas id="brush3" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"brush","amounts":{"level3":1},"position":[1.25,0.55,0.35],"zoom":1.35,"readout":"brushReadout3","info":"moved","view":{"cage":3,"size":0.11}}'></canvas>
+			<div class="caption"><b>Level 3</b> · <span class="readout" id="brushReadout3"></span></div>
+			<div class="controls-row" style="margin-top:0.2em"><label>delta <input type="range" min="0" max="1.5" step="0.01" value="1" data-three-target="brush3" data-three-input="amounts" data-three-key="level3" style="width:150px"></label></div>
+		</div>
+	</div>
+	<ul style="font-size:0.75em;margin-top:0.6em">
+		<li>The <b>same displacement</b> of one vertex, on four levels: a smaller and smaller region moves</li>
+		<li class="fragment">The scheme gives the shape of the brush: the edited region joins the rest smoothly</li>
+		<li class="fragment">Only the points that average a moved point are <b>computed again</b></li>
+	</ul>
+	<aside class="notes">One delta on each canvas, on the vertex that comes from the same corner of the cube. All of them display level 4, 1538 vertices.</aside>
+</section>
+
+<!-- ============================================================ Limit of the positions -->
+<section id="limit">
+	<div class="kicker">Multiresolution · Limit of the positions</div>
+	<h2>Details do not turn</h2>
+	<div class="cols-wide">
+		<canvas id="limitCanvas" data-three="./scenes/multires.js"
+			data-three-options='{"example":"tail","amounts":{"bend":0,"spikes":1},"position":[0.15,0.2,1.6],"zoom":1.35}'></canvas>
+		<ol class="steps">
+			<li>Spikes are sculpted on level 2, along the normals</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"bend":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"bend":0}'>Then the tail is <b>bent</b> on level 0</li>
+			<li class="fragment">The spikes follow the position of the surface, but keep their <b>direction</b>: a delta \((x, y, z)\) is in <b>world axes</b></li>
+			<li class="fragment">We need a <span class="rotation">frame</span> at each vertex, that the coarse levels can turn</li>
+			<li class="fragment">It is often computed from the surface: normal and tangents. Here it is <b>part of the vertex</b>, and can be edited</li>
+		</ol>
+	</div>
+	<aside class="notes">The spikes were horizontal and still are: where the tail is horizontal, they lie along the surface or go through it. Frames computed from the normals and tangents also work, but they can not be edited on their own.</aside>
+</section>
+
+<!-- ============================================================ Quaternions -->
+<section id="quaternions">
+	<div class="kicker">Background · Rotations</div>
+	<h2>Quaternions</h2>
+	<div class="cols">
+		<div>
+			<canvas id="quaternionCanvas" class="tall" data-three="./scenes/quaternion.js" data-three-options='{"readout":"quaternionReadout"}'></canvas>
+			<div class="controls-row">
+				<label>θ <input type="range" min="0" max="360" step="1" value="0" data-three-input="angle" style="width:200px"></label>
+				<span class="readout" id="quaternionReadout"></span>
+			</div>
+		</div>
+		<div style="font-size:0.8em">
+			<p>An extension of the complex numbers</p>
+			\[ q = w + x\,i + y\,j + z\,k \]
+			\[ i^2 = j^2 = k^2 = ijk = -1 \]
+			<div class="fragment">If \(|q| = 1\), a rotation by the angle θ around the axis <b>n</b>:
+				\[ q = \cos\tfrac{\theta}{2} + \sin\tfrac{\theta}{2}\,\mathbf{n} \qquad p' = q\,p\,q^* \]</div>
+			<p class="fragment">\(q\) and \(-q\) are the <b>same rotation</b></p>
+		</div>
+	</div>
+	<aside class="notes">Take the slider to 360°: the cone is back, but q = −1. The product is not commutative: ij = k, ji = −k. The sign will matter twice later, for averages and for creases.</aside>
+</section>
+
+<!-- ============================================================ Dual quaternions -->
+<section id="dual-quaternions">
+	<div class="kicker">Background · Rigid motions</div>
+	<h2>Dual quaternions</h2>
+	<div class="cols">
+		<div>
+			<canvas id="motionCanvas" class="tall" data-three="./scenes/rigid-motion.js" data-three-options='{"readout":"motionReadout"}'></canvas>
+			<div class="controls-row"><span class="readout" id="motionReadout" style="white-space:pre"></span></div>
+		</div>
+		<div style="font-size:0.8em">
+			<div>Two quaternions and a <b>dual unit</b>: \(\varepsilon^2 = 0\)
+				\[ \zeta = \textcolor{#7048e8}{Q_r} + \varepsilon\,\textcolor{#2b8a3e}{Q_t} \]</div>
+			<div class="fragment" data-three-on-show="stage" data-three-on-show-data="1" data-three-on-hide="stage" data-three-on-hide-data="0">A <span class="rotation">rotation</span> \(q\)…
+				\[ Q_r = q \]</div>
+			<div class="fragment" data-three-on-show="stage" data-three-on-show-data="2" data-three-on-hide="stage" data-three-on-hide-data="1">…then a <span class="translation">translation</span> \(t = (0, x, y, z)\)
+				\[ Q_t = \tfrac{1}{2}\, t\, q \]</div>
+			<div class="fragment">The product <b>composes</b> motions
+				\[ \zeta_1 \zeta_2 = Q_{r1} Q_{r2} + \varepsilon\,(Q_{r1} Q_{t2} + Q_{t1} Q_{r2}) \]</div>
+			<p class="fragment">Unit if \(\zeta\,\zeta^* = 1\): a rigid motion, drawn as a <span class="control">cone</span>. Its <b>inverse</b> is \(\zeta^* = Q_r^* + \varepsilon\, Q_t^*\)</p>
+		</div>
+	</div>
+	<aside class="notes">Dual numbers: Clifford, 1873. Like complex numbers, with ε² = 0 in place of i² = −1: the product of the dual parts vanishes. ζζ* = 1 means |Qr| = 1 and Qr · Qt = 0: 8 numbers, 2 constraints, 6 degrees of freedom. The whole code uses rotation then translation: the position of a vertex is t. In ζ1 ζ2, the motion ζ2 is in the frame of ζ1: this is what deltas will use.</aside>
+</section>
+
+<!-- ============================================================ Averages -->
+<section id="averages">
+	<div class="kicker">Background · Rigid motions</div>
+	<h2>Averaging motions</h2>
+	<div class="cols-wide">
+		<canvas id="motionsCanvas" data-three="./scenes/motions.js"
+				data-three-options='{"show":{"separate":true,"linear":false}}'></canvas>
+		<ol class="steps">
+			<li>Position and rotation <b>averaged separately</b>: the position goes straight, whatever the rotation does</li>
+			<li class="fragment" data-three-on-show="show" data-three-on-show-data='{"linear":true}' data-three-on-hide="show" data-three-on-hide-data='{"linear":false}'><span class="result">Linear blending</span>: both are coupled, and it works with <b>any number</b> of motions
+				\[ \frac{\zeta}{\|\zeta\|}, \quad \zeta = \sum_i w_i\, \zeta_i \]</li>
+			<li class="fragment" data-three-on-show="show" data-three-on-show-data='{"screw":true}' data-three-on-hide="show" data-three-on-hide-data='{"screw":false}'><span class="reference">Screw motion</span>: constant speed, but iterative with more than two motions</li>
+			<li class="fragment" data-three-on-show="show" data-three-on-show-data='{"long":true,"separate":false,"screw":false}' data-three-on-hide="show" data-three-on-hide-data='{"long":false,"separate":true,"screw":true}'>\(\zeta\) and \(-\zeta\) are the same motion: the other sign takes <b style="color:#f08c00">the long way</b></li>
+			<li class="fragment">Weighted averages are <b>all a subdivision needs</b></li>
+		</ol>
+	</div>
+	<aside class="notes">Between two motions, the weights are 1 − t and t. The norm is a dual number: dividing by it gives a unit dual quaternion again. Linear blending is the method of skinning with dual quaternions, Kavan et al. 2007. It is the one used in the rest of the talk.</aside>
+</section>
+
+<!-- ============================================================ Subdivision of cones -->
+<section id="cones">
+	<div class="kicker">Multiresolution with dual quaternions</div>
+	<h2>Subdividing cones</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="conesCanvas" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","geometry":"DQ, shortest path","position":[1.3,0.5,0.6],"amounts":{"pull":0.6},"view":{"cage":0}}'></canvas>
+			<div class="controls-row">
+				<label>translate <input type="range" min="0" max="1" step="0.01" value="0.6" data-three-input="amounts" data-three-key="pull" style="width:180px"></label>
+				<label>rotate <input type="range" min="-150" max="150" step="1" value="0" data-three-input="amounts" data-three-key="turn" style="width:180px"></label>
+			</div>
+		</div>
+		<ul style="font-size:0.78em">
+			<li>A vertex is now a <span class="control">cone</span>: a <span class="translation">position</span> and a <span class="rotation">rotation</span></li>
+			<li>Same schemes, same weights: only the average changes</li>
+			<li class="fragment">Without rotations, the surface is <b>exactly</b> the one of the positions</li>
+			<li class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"turn":100}' data-three-on-hide="amounts" data-three-on-hide-data='{"turn":0}'>Turning a cone <b>without moving it</b> bends the surface around it</li>
+			<li class="fragment">The new vertices also have a rotation: <b>a frame on every level</b></li>
+		</ul>
+	</div>
+	<aside class="notes">An icosahedron with 3 steps of Loop. All the cones start without rotation, along y. Only the red one is edited.</aside>
+</section>
+
+<!-- ============================================================ Deltas in the frame of the vertex -->
+<section id="frames">
+	<div class="kicker">Multiresolution with dual quaternions</div>
+	<h2>Deltas in the frame of the vertex</h2>
+	<table class="compare">
+		<tr><th></th><th>Positions</th><th>Dual quaternions</th></tr>
+		<tr><td>base, from the previous level</td><td>\( b = \sum_i w_i\, p_i \)</td><td>\( \beta = \zeta / \|\zeta\| \;\text{ with }\; \zeta = \sum_i w_i\, \zeta_i \)</td></tr>
+		<tr><td>applying a delta</td><td>\( p = b + \textcolor{#d92323}{\delta} \)</td><td>\( \zeta = \beta\,\textcolor{#d92323}{\delta} \)</td></tr>
+		<tr><td>delta of an edited vertex</td><td>\( \textcolor{#d92323}{\delta} = p - b \)</td><td>\( \textcolor{#d92323}{\delta} = \beta^*\,\zeta \)</td></tr>
+		<tr class="fragment"><td>a delta is</td><td>a translation in world axes</td><td>a rigid motion in the frame of \(\beta\)</td></tr>
+		<tr class="fragment"><td>when a coarse level turns</td><td><span class="no">details keep their direction</span></td><td><span class="yes">details turn with it</span></td></tr>
+	</table>
+	<div class="card fragment" style="margin-top:0.8em">
+		<h3>The order of the product matters</h3>
+		<p>If the base moves by a motion \(m\): \( (m\,\beta)\,\delta = m\,(\beta\,\delta) \), the detail moves by the <b>same motion</b>. With \(\delta\,\beta\), the delta would stay in world axes.</p>
+	</div>
+	<aside class="notes">The position of β δ is the one of β, plus the translation of δ turned by the rotation of β. In the code the two columns are two classes, VectorPoses and DQPoses: the levels do not know which one they use. The previous version of the app used δ β, and details did not follow.</aside>
+</section>
+
+<!-- ============================================================ Comparison -->
+<section id="comparison">
+	<div class="kicker">Multiresolution with dual quaternions · Example</div>
+	<h2>The same edits, with and without rotations</h2>
+	<div class="cols">
+		<div>
+			<canvas id="compareVec" class="compare" data-three="./scenes/multires.js"
+				data-three-options='{"example":"tail","amounts":{"bend":0},"position":[0.15,0.2,1.6],"zoom":1.35}'></canvas>
+			<div class="caption"><b>Positions</b> · the spikes keep their direction</div>
+		</div>
+		<div>
+			<canvas id="compareDQ" class="compare" data-three="./scenes/multires.js"
+				data-three-options='{"example":"tail","geometry":"DQ, shortest path","amounts":{"bend":0},"position":[0.15,0.2,1.6],"zoom":1.35}'></canvas>
+			<div class="caption"><span class="result">Dual quaternions</span> · the spikes turn with the tail</div>
+		</div>
+	</div>
+	<div class="controls-row">
+		<label>bend <input type="range" min="0" max="1" step="0.01" value="0" data-three-target="*" data-three-input="amounts" data-three-key="bend" style="width:210px"></label>
+		<label>twist <input type="range" min="0" max="1" step="0.01" value="0" data-three-target="*" data-three-input="amounts" data-three-key="twist" style="width:210px"></label>
+		<label>spikes <input type="range" min="0" max="1" step="0.01" value="1" data-three-target="*" data-three-input="amounts" data-three-key="spikes" style="width:210px"></label>
+	</div>
+	<ol class="steps" style="margin-top:0.4em">
+		<li>Straight tail: both surfaces are the same</li>
+		<li data-three-target="*" class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"bend":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"bend":0}'><b>Bent</b> on level 0: same positions for the 28 coarse vertices, which also turn on the right</li>
+		<li data-three-target="*" class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"bend":0,"twist":1}' data-three-on-hide="amounts" data-three-on-hide-data='{"bend":1,"twist":0}'><b>Twisted</b>: on the left, the spikes do not go around the axis</li>
+	</ol>
+	<aside class="notes">The base does not move: 24 deltas on level 0, and 20 on level 2. The deltas of the spikes have the same translations on both sides.</aside>
+</section>
+
+<!-- ============================================================ Creases -->
+<section id="creases">
+	<div class="kicker">Multiresolution with dual quaternions</div>
+	<h2>Rotations as a sculpting tool</h2>
+	<div class="cols">
+		<div>
+			<canvas id="creaseShortest" class="compare" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","geometry":"DQ, shortest path","scheme":"butterfly △","amounts":{"pull":0.5,"turn":120},"position":[1.3,0.5,0.7],"zoom":0.8,"view":{"cage":0}}'></canvas>
+			<div class="caption"><b>Shortest path</b> · above 180°, the surface turns the other way</div>
+		</div>
+		<div>
+			<canvas id="creaseGiven" class="compare" data-three="./scenes/multires.js"
+				data-three-options='{"example":"single","geometry":"DQ, given signs","scheme":"butterfly △","amounts":{"pull":0.5,"turn":120},"position":[1.3,0.5,0.7],"zoom":0.8,"view":{"cage":0}}'></canvas>
+			<div class="caption"><b>Given signs</b> · above 180°, the surface goes the long way</div>
+		</div>
+	</div>
+	<div class="controls-row">
+		<label>rotation of one cone <input type="range" min="0" max="300" step="1" value="120" data-three-target="*" data-three-input="amounts" data-three-key="turn" style="width:300px"></label>
+		<label>translation <input type="range" min="0" max="1" step="0.01" value="0.5" data-three-target="*" data-three-input="amounts" data-three-key="pull" style="width:200px"></label>
+	</div>
+	<ul style="font-size:0.75em;margin-top:0.5em">
+		<li>The <span class="control">red cone</span> turns in place, the surface <b>bends</b> with it</li>
+		<li data-three-target="*" class="fragment" data-three-on-show="amounts" data-three-on-show-data='{"turn":220}' data-three-on-hide="amounts" data-three-on-hide-data='{"turn":120}'>Above 180°, the sign is a modeling choice: <b>smoothness</b> with the short way, strong <b>features</b> with the long one</li>
+	</ul>
+	<aside class="notes">Same rotation of one cone around the x axis, with Butterfly. Below 180° both sides are the same, then the signs differ. q and −q are the same rotation, but not the same average.</aside>
+</section>
+
+<!-- ============================================================ Mirror -->
+<section id="mirror">
+	<div class="kicker">Tools · Live</div>
+	<h2>Mirror edition</h2>
+	<div class="cols-wide">
+		<div>
+			<div class="stage"><canvas id="mirrorCanvas" data-three="./scenes/sculpt.js"
+				data-three-options='{"model":"head","level":2,"selected":[[0.45,0.98,0]],"mode":"rotate","position":[0.5,0.3,1.5],"zoom":0.95,"settings":{"geometry":"DQ, shortest path","mirror":"x","vertexSize":0.09}}'></canvas></div>
+			<div class="controls-row">
+				<label>plane <select data-three-input="set" data-three-key="mirror"><option>none</option><option selected>x</option><option>y</option><option>z</option></select></label>
+				<button data-three-click="mode" data-three-click-data="translate">translate (T)</button>
+				<button data-three-click="mode" data-three-click-data="rotate">rotate (R)</button>
+				<button data-three-click="undo">undo</button>
+				<button data-three-click="reset">reset</button>
+			</div>
+		</div>
+		<ul style="font-size:0.75em">
+			<li>The <span class="control">selected</span> vertices follow the gizmo, their <b style="color:#b04ee0">images</b> follow the reflected motion</li>
+			<li>For the plane \(x = 0\):
+				\[ (x, y, z) \to (-x, y, z) \]
+				\[ (w, x, y, z) \to (w, x, -y, -z) \]
+				<span class="muted">positions, then rotations</span></li>
+			<li class="fragment">Images are found on the surface <b>without deltas</b>: an asymmetric edit does not break them</li>
+			<li class="fragment">A vertex on the plane stays on it, and only turns around its normal</li>
+		</ul>
+	</div>
+	<aside class="notes">Turn an ear with the gizmo, then do the same with the plane set to "none", and set it back to x: the pairs are still there. The axis of a rotation is a pseudovector, so its components along the plane change sign, and not the normal one. Loop and Butterfly cut quads in triangles first. The diagonals may not be symmetric, some vertices then have no image.</aside>
+</section>
+
+<!-- ============================================================ Gallery -->
+<section id="gallery">
+	<div class="kicker">Examples</div>
+	<h2>Few deltas, on two levels or more</h2>
+	<div class="cols-4">
+		<div>
+			<canvas id="gallery_head" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"head","geometry":"DQ, shortest path","amounts":{},"period":{"ears":8},"position":[0.5,0.3,1.4],"autoRotate":1}'></canvas>
+			<div class="caption"><b>Head</b> · features on 4 levels<br>28 deltas, 1538 vertices</div>
+		</div>
+		<div>
+			<canvas id="gallery_tail" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"tail","geometry":"DQ, shortest path","amounts":{"twist":0.5},"period":{"bend":8},"position":[0.3,0.3,1.6],"autoRotate":1}'></canvas>
+			<div class="caption"><b>Tail</b> · bend and twist, spikes<br>44 deltas, 1666 vertices</div>
+		</div>
+		<div>
+			<canvas id="gallery_starfish" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"starfish","geometry":"DQ, shortest path","amounts":{},"period":{"curl":8},"position":[0.5,0.9,1.1],"autoRotate":1}'></canvas>
+			<div class="caption"><b>Starfish</b> · curled arms, bumps<br>116 deltas, 5602 vertices</div>
+		</div>
+		<div>
+			<canvas id="gallery_ring" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"ring","geometry":"DQ, shortest path","amounts":{},"period":{"twist":8},"position":[0.4,1,1.1],"autoRotate":1}'></canvas>
+			<div class="caption"><b>Ring</b> · turned sections, studs<br>72 deltas, 3072 vertices</div>
+		</div>
+	</div>
+	<ul style="font-size:0.75em;margin-top:0.8em">
+		<li>Only <b>one level</b> is animated, the others are constant deltas</li>
+		<li>All of them are dual quaternions with linear blending, and Catmull-Clark</li>
+		<li class="fragment">A file only needs the coarse mesh, the names of the schemes and the deltas: the surfaces are computed again when it is opened</li>
+	</ul>
+	<aside class="notes">Level 0 is animated, except for the head: level 2, the ears and the eye sockets. The file format is .sculpt, a JSON text described in FORMAT.md. The four examples can be edited in the next slide.</aside>
+</section>
+
+<!-- ============================================================ Demo -->
+<section id="demo">
+	<div class="kicker">Live</div>
+	<h2 style="margin-bottom:0.3em">Sculpting</h2>
+	<div class="stage"><canvas id="demoCanvas" class="demo" data-three="./scenes/sculpt.js"
+				data-three-options='{"model":"tail","level":0,"readout":"demoReadout","position":[0.3,0.3,1.6],"settings":{"geometry":"DQ, shortest path"}}'></canvas></div>
+	<div class="controls-row" style="gap:7px 16px;font-size:0.5em">
+		<label>model <select data-three-input="model">
+			<optgroup label="sculpted"><option>tail</option><option>head</option><option>starfish</option><option>ring</option></optgroup>
+			<optgroup label="meshes"><option>cube</option><option>tetrahedron</option><option>octahedron</option><option>dodecahedron</option><option>icosahedron</option><option>torus</option><option>open grid</option></optgroup>
+		</select></label>
+		<label>vertices <select data-three-input="set" data-three-key="geometry">
+			<option value="vec3">positions</option><option value="DQ, shortest path" selected>DQ, shortest path</option><option value="DQ, given signs">DQ, given signs</option><option value="DQ, screw">DQ, screw</option>
+		</select></label>
+		<label>edited level <select data-sculpt="level" data-three-input="level"></select></label>
+		<label>scheme <select data-sculpt="scheme">
+			<option value="catmullClark">Catmull-Clark</option><option value="catmullClark interpolating">Catmull-Clark interpolating</option><option value="butterfly △">Butterfly △</option>
+			<option value="loop △">Loop △</option><option value="sqrt2 □">√2 □</option><option value="sqrt3 △">√3 △</option><option value="doosabin">Doo-Sabin</option>
+		</select></label>
+		<button data-three-click="subdivide">subdivide</button>
+		<button data-three-click="remove">remove level</button>
+		<label>mirror <select data-three-input="set" data-three-key="mirror"><option>none</option><option>x</option><option>y</option><option>z</option></select></label>
+		<button data-three-click="mode" data-three-click-data="translate">translate (T)</button>
+		<button data-three-click="mode" data-three-click-data="rotate">rotate (R)</button>
+		<button data-three-click="undo">undo</button>
+		<button data-three-click="redo">redo</button>
+		<label><input type="checkbox" data-three-input="set" data-three-key="xray"> see through</label>
+		<span>select: click, shift + click, shift + drag</span>
+		<span class="readout" id="demoReadout"></span>
+	</div>
+	<aside class="notes">Tail, level 0: check "see through" to also select the hidden vertices, shift + drag a box on the last rings, R, and turn them. The spikes follow. Undo, choose positions, and do it again: they do not. Then start from the cube: subdivide twice, pull a vertex on level 2, go back to level 0 and turn a side. Going from dual quaternions to positions only keeps the translations of the deltas, so the shape can change.</aside>
+</section>
+
+<!-- ============================================================ Summary -->
+<section id="summary">
+	<div class="kicker">Wrap-up</div>
+	<h2>Summary and limits</h2>
+	<div class="cols">
+		<div class="card">
+			<h3>What we have</h3>
+			<ul>
+				<li>One level per subdivision, with deltas: every scale can be edited at any time</li>
+				<li>The same levels and schemes for positions and dual quaternions</li>
+				<li>With rotations, details follow the coarse levels</li>
+				<li>Without rotations, exactly the classical surface</li>
+			</ul>
+		</div>
+		<div class="card">
+			<h3>Limits</h3>
+			<ul>
+				<li>The connectivity comes from level 0: no new handle or hole while sculpting</li>
+				<li>Translating a coarse vertex does not turn it: rotations have to be given</li>
+				<li>Opposite rotations can cancel each other: the average is not defined, and the edit is refused</li>
+			</ul>
+		</div>
+	</div>
+	<div class="card fragment" style="margin-top:1em">
+		<h3>Possible next steps</h3>
+		<ul>
+			<li>Brushes, on top of the selection and the gizmo</li>
+			<li>Rotations suggested from the motion of the neighbors</li>
+			<li>Starting from a fine mesh: finding its levels and deltas</li>
+		</ul>
+	</div>
+	<aside class="notes">None of the next steps is started. Turning a selection of several vertices with the gizmo moves and turns them at once, which covers the usual poses.</aside>
+</section>
+
+<!-- ============================================================ Thanks -->
+<section id="thanks">
+	<div class="cols-wide full-height" style="align-items:center">
+		<div>
+			<h1 style="font-size:1.8em">Thank you</h1>
+			<p style="font-size:0.7em">Questions?</p>
+			<p style="font-size:0.62em"><a href="../index.html" target="_blank">Open Sculpting</a>, the full editor</p>
+			<p style="font-size:0.5em;color:var(--ink-2);margin-top:2em">
+				E. Catmull, J. Clark, <i>Recursively generated B-spline surfaces on arbitrary topological meshes</i>, 1978<br>
+				N. Dyn, D. Levin, J. Gregory, <i>A butterfly subdivision scheme for surface interpolation with tension control</i>, 1990<br>
+				D. Zorin, P. Schröder, W. Sweldens, <i>Interactive multiresolution mesh editing</i>, 1997<br>
+				L. Kavan, S. Collins, J. Žára, C. O'Sullivan, <i>Skinning with dual quaternions</i>, 2007<br>
+				B. Kenwright, <i>Dual-quaternion surfaces and curves</i>, 2018
+			</p>
+		</div>
+		<canvas id="endCanvas" class="square" data-three="./scenes/multires.js"
+				data-three-options='{"example":"starfish","geometry":"DQ, shortest path","period":{"curl":10},"autoRotate":2,"position":[0.5,0.8,1.1]}'></canvas>
+	</div>
+</section>
+
+</div></div>
+
+<script type="module">
+	import Reveal from "https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.esm.js";
+	import Notes from "https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/notes/notes.esm.js";
+	import RevealMath from "https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/math/math.esm.js";
+	import * as THREE from "three";
+	import RevealThree from "./reveal-three.js";
+
+	const deck = new Reveal({
+		hash: true,
+		slideNumber: "c/t",
+		width: 1280,
+		height: 720,
+		margin: 0.04,
+		transition: "fade",
+		transitionSpeed: "fast",
+		center: false,
+		touch: false, /// no swipe navigation on touch screens
+		katex: { version: "0.16.11" },
+		plugins: [Notes, RevealMath.KaTeX, RevealThree],
+		three: { THREE, maxPixelRatio: 2 },
+	});
+	await deck.initialize();
+	window.deck = deck;
+
+	/// going back to an earlier slide starts it from the top (no fragments shown), not from its last fragment
+	let last = deck.getIndices().h;
+	deck.on("slidechanged", ({ indexh, previousSlide }) => {
+		if(indexh < last) {
+			if(deck.availableFragments().prev) deck.navigateFragment(-1);
+			/// reveal hides the fragments of the next slides without any event
+			if(previousSlide) deck.getPlugin("three").rewind(previousSlide);
+		}
+		last = indexh;
+	});
+
+	/// reveal ignores the keyboard while an input has the focus
+	deck.getRevealElement().addEventListener("change", event => event.target.blur());
+</script>
+</body>
+</html>
